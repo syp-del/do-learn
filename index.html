@@ -8300,7 +8300,8 @@ function itArt(id){
 function itSvg(id){ return `<svg viewBox="0 0 100 100" aria-hidden="true">${itArt(id)}</svg>`; }
 /* 땅속 탐험차 — 앞(오른쪽)에 드릴, 둥근 창문 5개. 창문을 누르면 그 자리 친구를 고른다.
    큰 친구는 창문 두 개를 이어 붙인 긴 창에 앉는다. data-arg = 차에 탄 순서, data-win = 첫 창문 자리 */
-function itCarSvg(seats, sel){
+function itCarSvg(seats, sel, act){
+  act = act || 'itSeat';                                    // 같이 놀기 개미집(gd*)은 'gdSeat'을 넘겨 따로 받는다
   const win = [40, 68, 96, 124, 152], spots = []; let p = 0;
   seats.forEach((t, i) => { const n = itSize(t); if (p + n <= win.length){ spots.push({ i, t, a:p, n }); p += n; } });
   const free = []; for (let k = p; k < win.length; k++) free.push(k);
@@ -8321,7 +8322,7 @@ function itCarSvg(seats, sel){
       const on = sel === s.i, x0 = win[s.a], x1 = win[s.a + s.n - 1], cx = (x0 + x1) / 2;
       const paint = `fill="${on ? '#FFF1B8' : '#E3F4FF'}" stroke="${on ? '#E85C7C' : '#6B4A52'}" stroke-width="${on ? 4 : 3}"`;
       const shape = s.n > 1 ? `<rect class="it-win" x="${x0 - 12.5}" y="45.5" width="${x1 - x0 + 25}" height="25" rx="12.5" ${paint}/>` : `<circle class="it-win" cx="${x0}" cy="58" r="12.5" ${paint}/>`;
-      return `<g data-act="itSeat" data-arg="${s.i}" data-win="${s.a}" style="cursor:pointer">${shape}${art(s.t, cx, s.n > 1 ? 44 : 23)}</g>`;
+      return `<g data-act="${act}" data-arg="${s.i}" data-win="${s.a}" style="cursor:pointer">${shape}${art(s.t, cx, s.n > 1 ? 44 : 23)}</g>`;
     }).join('')}
   </svg>`;
 }
@@ -8657,15 +8658,15 @@ function itNest(extra){
   });
   return { rooms, links, slots, Hd:rooms[rooms.length - 1].y + 230 };
 }
-function itRoomC(i){ const N = IT.nest; return i < 0 ? [500, -30] : [N.rooms[i].x, N.rooms[i].y]; }
-function itCurve(j){                                       // 굴 하나 — 가운데를 조금 휘게
-  const [p, q] = IT.nest.links[j], [x1, y1] = itRoomC(p), [x2, y2] = itRoomC(q);
+function itRoomC(nest, i){ return i < 0 ? [500, -30] : [nest.rooms[i].x, nest.rooms[i].y]; }
+function itCurve(nest, j){                                 // 굴 하나 — 가운데를 조금 휘게
+  const [p, q] = nest.links[j], [x1, y1] = itRoomC(nest, p), [x2, y2] = itRoomC(nest, q);
   const len = Math.hypot(x2 - x1, y2 - y1) || 1, off = (j % 2 ? 1 : -1) * 70;
   return { x1, y1, x2, y2, cx:(x1 + x2) / 2 - (y2 - y1) / len * off, cy:(y1 + y2) / 2 + (x2 - x1) / len * off };
 }
-function itNestSvg(){
-  const N = IT.nest, Hd = N.Hd;
-  const paths = N.links.map((_, j) => { const c = itCurve(j); return `M${c.x1.toFixed(0)} ${c.y1.toFixed(0)} Q${c.cx.toFixed(0)} ${c.cy.toFixed(0)} ${c.x2.toFixed(0)} ${c.y2.toFixed(0)}`; });
+function itNestSvg(nest){                                  // 개미집 배경 그림 — 혼자 놀기(IT.nest)·같이 놀기(v.gdNest) 둘 다 쓴다
+  const N = nest, Hd = N.Hd;
+  const paths = N.links.map((_, j) => { const c = itCurve(nest, j); return `M${c.x1.toFixed(0)} ${c.y1.toFixed(0)} Q${c.cx.toFixed(0)} ${c.cy.toFixed(0)} ${c.x2.toFixed(0)} ${c.y2.toFixed(0)}`; });
   let bits = '';
   for (let k = 0; k < Math.round(Hd / 32); k++){
     const x = Math.random() * 1000, y = 60 + Math.random() * (Hd - 80);
@@ -8703,7 +8704,7 @@ function itCave(arrive){
     <div class="ttl-body it-body">
       <div class="it-say" id="itSay">${arrive ? (I.car.length ? '개미집에 도착! 차에 탄 친구를 누르고, 빈 버블을 눌러 방에 넣어 줘요 🫧' : '개미집에 도착! 친구들이 굴을 따라 놀러 다녀요 🐜')
         : '친구를 누르고 빈 버블을 누르면 그 방으로 걸어가요!'}</div>
-      <div class="it-nest" id="itNest" style="width:${W}px;height:${H}px">${itNestSvg()}${rooms}${bubs}<div class="it-walkers" id="itWalk"></div></div>
+      <div class="it-nest" id="itNest" style="width:${W}px;height:${H}px">${itNestSvg(I.nest)}${rooms}${bubs}<div class="it-walkers" id="itWalk"></div></div>
       <div class="it-dock"><div class="it-carbox" id="itCar">${itCarSvg(I.car, -1)}</div>
         <div class="stack" style="gap:6px;align-items:center"><button class="btn mint" data-act="itHome">🌱 정원으로</button>
           <span id="itCount" style="font-size:13px;color:#E3DCF7">${itNestCount()}</span></div></div>
@@ -8756,7 +8757,7 @@ function itRoute(a, b){
 }
 function itTunnelPts(p, q){
   const j = IT.nest.links.findIndex(([x, y]) => (x === p && y === q) || (x === q && y === p)); if (j < 0) return [];
-  const c = itCurve(j), pts = [];
+  const c = itCurve(IT.nest, j), pts = [];
   for (let k = 1; k < 10; k++){ const t = k / 10, u = 1 - t; pts.push([u * u * c.x1 + 2 * u * t * c.cx + t * t * c.x2, u * u * c.y1 + 2 * u * t * c.cy + t * t * c.y2]); }
   return IT.nest.links[j][0] === p ? pts : pts.reverse();
 }
@@ -9339,7 +9340,7 @@ function vsOpen(game, asId){
 }
 function vsClose(msg){
   const v = VS; if (!v) return;
-  clearInterval(v.cd); clearInterval(v.tick); clearTimeout(v.waitT);
+  clearInterval(v.cd); clearInterval(v.tick); clearTimeout(v.waitT); clearTimeout(v.gdTun); (v.gdTunT || []).forEach(clearTimeout);
   if (BH && BH.vs) bearClose();
   vsSend({ t:'leave' });
   v.el.remove(); VS = null;
@@ -9452,6 +9453,7 @@ function vsOnMsg(m){
   if (m.t === 'score'){ v.scores[m.from] = m.n; vsScoreUi(); }
   else if (m.t === 'done'){ v.done[m.from] = { n:m.n, ms:m.ms }; v.scores[m.from] = m.n; vsScoreUi(); vsCheckEnd(); }
   else if ((m.t === 'mow' || m.t === 'found') && v.phase === 'play' && v.game === 'itto' && v.mode === 'team' && v.gd) gdApply(m);
+  else if (m.t === 'placed' && v.phase === 'play' && v.game === 'itto' && v.mode === 'team' && v.gd){ v.gdBy[m.from] = (v.gdBy[m.from] || 0) + (m.n || 1); v.gdSum += (m.n || 1); gdHud(); }
   else if (m.t === 'sdf' && v.phase === 'play' && v.game === 'spot' && v.mode === 'team' && v.sd) sdGot(+m.i, m.from);
   else if (m.t === 'leave' && v.phase === 'play'){ v.done[m.from] = v.done[m.from] || { n:v.scores[m.from] || 0, left:true }; vsCheckEnd(v.players.filter(id => id !== m.from && !v.done[id]).length <= 1 && v.players.length <= 2); }
 }
@@ -9496,7 +9498,7 @@ function vsCheckEnd(force){
 }
 function vsFinish(){
   const v = VS; if (!v || v.phase !== 'play') return;
-  clearInterval(v.tick); clearTimeout(v.waitT); clearTimeout(v.gdNextT); clearTimeout(v.gdCatchT); clearTimeout(v.sdEndT);
+  clearInterval(v.tick); clearTimeout(v.waitT); clearTimeout(v.gdNextT); clearTimeout(v.gdCatchT); clearTimeout(v.sdEndT); clearTimeout(v.gdTun); (v.gdTunT || []).forEach(clearTimeout);
   if (BH && BH.vs){ BH.vs = null; bearClose(); }
   const me = v.me, team = v.mode === 'team';
   const mine = v.game === 'spot' ? (v.found || []).length : (v.game === 'itto' ? (v.gdBy || {})[me] || 0 : 0);
@@ -9589,7 +9591,9 @@ function gdMake(seed){
 const gdSize = f => (f.big ? 1.5 : 1);
 function gdStart(){
   const v = VS;
-  Object.assign(v, { gdR:0, gdBy:{}, gdSum:0, gdClear:0, gdQ:[], gdOver:false, gdNextT:0, gdCatchT:0, endAt:performance.now() + GD_SECS * 1000 });
+  Object.assign(v, { gdR:0, gdBy:{}, gdSum:0, gdClear:0, gdQ:[], gdOver:false, gdNextT:0, gdCatchT:0,
+    gdCar:[], gdCave:{}, gdNest:null, gdSel:null, gdScene:'garden', gdTun:0, gdTunT:[],
+    endAt:performance.now() + GD_SECS * 1000 });
   v.gd = gdMake(gdSeed(v, 0)); gdRender();
   clearInterval(v.tick); v.tick = setInterval(gdTick, 150);
 }
@@ -9609,13 +9613,15 @@ function gdTimeUp(){
 }
 function gdIntro(){
   const v = VS, gd = v.gd, team = v.mode === 'team';
-  const first = !v.gdR ? (team ? '다 같이 풀숲을 쓱쓱 깎아요! 다른 사람이 깎은 풀도 여기서 같이 깎여요 🌿' : '내 풀숲을 쓱쓱 깎아요! 60초 동안 친구를 많이 찾아봐요 🌿')
+  const first = !v.gdR ? (team ? '다 같이 풀숲을 쓱쓱 깎아요! 찾은 친구는 차에 태워 🚇 땅속 버블에 옮겨야 우리 팀 점수가 돼요 🌿' : '내 풀숲을 쓱쓱 깎아요! 60초 동안 친구를 많이 찾아봐요 🌿')
     : '🌱 새 풀숲이 쑥쑥 자랐어요! 또 누가 숨어 있을까요?';
   return first + (gd.fr.some(f => itFriend(f.type).special) ? ' 어딘가 반짝반짝 빛나요! ✨' : '') + (gd.fr.some(f => f.big) ? ' 쿵쿵, 큰 발소리도 들려요! 👣' : '');
 }
 function gdRender(){
   const v = VS, gd = v.gd; if (!gd) return;
   const team = v.mode === 'team';
+  if (team && v.gdScene === 'cave'){ gdCaveRender(); return; }
+  if (team && v.gdScene !== 'garden') return;                // 땅속 여행 애니메이션이 화면을 그리는 중
   const W = Math.round(Math.min(660, Math.max(280, window.innerWidth - 28))), H = Math.round(W * 0.7), size = Math.round(clamp(W * 0.2, 62, 118));
   gd.W = W; gd.H = H; gd.size = size;
   const left = Math.max(0, Math.ceil((v.endAt - performance.now()) / 1000));
@@ -9624,10 +9630,14 @@ function gdRender(){
       <div class="ttl-dots"><span class="ttl-chip" style="background:var(--mint-soft);color:#215a49">🌱 풀숲 친구 찾기 · ${vsModeName(v.mode)}</span></div><span class="bh-time${left <= 10 ? ' hurry' : ''}" id="gdTime">⏱ ${left}</span></div>
     <div class="ttl-body it-body">
       <div class="sd-hud"><div class="grow">${team
-          ? `<b>🤝 우리 팀 <span id="gdAll">0</span> / ${GD_N * v.players.length}마리 🎯</b>
+          ? `<b>🐜 개미집에 담은 친구 <span id="gdAll">0</span> / ${GD_N * v.players.length}마리 🎯</b>
             <div class="gauge" style="height:12px;margin-top:4px"><span id="gdBar" style="width:0%;background:var(--mint-deep)"></span></div>`
           : `<b>⚔️ 내가 찾은 친구 <span id="gdMe">0</span>마리</b>`}
         <div class="muted" style="font-size:13px;margin-top:3px">${team ? `<span style="color:${vsColor(v.me)}">나 <b id="gdMe">0</b></span> · ` : ''}${others} · 🌱 ${v.gdR + 1}번째 풀숲</div></div></div>
+      ${team ? `<div class="card row" style="padding:8px 12px;background:var(--mint-soft)">
+        <div class="grow" id="gdCarInfo" style="font-size:14px">🚗 자동차 ${(v.gdCar || []).length}/${IT_SEATS}</div>
+        <button class="btn sm" id="gdDownBtn" data-act="gdDown" ${(v.gdCar || []).length ? '' : 'disabled'}>🚇 땅속으로</button>
+      </div>` : ''}
       <div class="it-say" id="gdSay">${gdIntro()}</div>
       <div class="it-garden" id="gdGarden" style="width:${W}px;height:${H}px">
         <div class="it-lawn"></div>
@@ -9710,7 +9720,8 @@ function gdCheck(who){
 function gdReveal(i, who, tell){
   const v = VS, gd = v.gd, f = gd.fr[i]; if (!f || f.by) return;
   const team = v.mode === 'team';
-  f.by = who; v.gdBy[who] = (v.gdBy[who] || 0) + 1; v.gdSum++;
+  f.by = who;
+  if (!team){ v.gdBy[who] = (v.gdBy[who] || 0) + 1; v.gdSum++; }   // 팀전은 개미집 버블에 옮겨야(gdPlace) 세어진다 — 찾기만으론 아직
   const el = document.getElementById('gdF' + i), gl = document.getElementById('gdG' + i), fr = itFriend(f.type), nm = vsName(who);
   if (el){ el.classList.add('show'); if (team){ el.style.boxShadow = `0 0 0 4px ${vsColor(who)}`; el.style.borderRadius = '50%'; } }
   if (gl) gl.remove();
@@ -9723,6 +9734,7 @@ function gdReveal(i, who, tell){
   if (say) say.textContent = `${team ? subj(nm) + ' ' : ''}${what}${hasJong(fr.name) ? '을' : '를'} 찾았어요! ${fr.special ? '🌈' : fr.big ? '👣' : '🎉'} ${rest ? (team ? '다른 친구도 같이 찾아요!' : `${rest}마리 더 숨어 있어요!`) : ''}`;
   if (tell && team) vsSend({ t:'found', r:v.gdR, i });
   if (!team && who === v.me) vsSend({ t:'score', n:v.gdBy[v.me] });
+  if (team && who === v.me) gdCarAdd(f.type);                 // 내가 찾았으면 내 자동차에 태운다 — 땅속에 옮겨야 팀 점수
   gdHud();
   if (!rest) gdRoundDone();
 }
@@ -9736,7 +9748,8 @@ function gdRoundDone(){
 }
 function gdGoRound(r){
   const v = VS; clearTimeout(v.gdNextT); v.gdNextT = 0;
-  v.gdR = r; v.gd = gdMake(gdSeed(v, r)); gdRender();
+  v.gdR = r; v.gd = gdMake(gdSeed(v, r));
+  if (v.mode !== 'team' || v.gdScene === 'garden') gdRender();   // 땅속에 있으면 화면은 그대로, 데이터만 새 풀숲으로
   const q = v.gdQ.filter(m => (+m.r || 0) === r); v.gdQ = v.gdQ.filter(m => (+m.r || 0) > r);
   q.forEach(gdApply);
 }
@@ -9745,8 +9758,115 @@ function gdHud(){
   const team = v.mode === 'team', set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = String(t); };
   set('gdMe', v.gdBy[v.me] || 0);
   v.others.forEach(id => set('gdN-' + id, team ? (v.gdBy[id] || 0) : (v.scores[id] || 0)));
-  if (team){ set('gdAll', v.gdSum); const bar = document.getElementById('gdBar'); if (bar) bar.style.width = Math.min(100, v.gdSum / (GD_N * v.players.length) * 100) + '%'; }
+  if (team){
+    set('gdAll', v.gdSum); const bar = document.getElementById('gdBar'); if (bar) bar.style.width = Math.min(100, v.gdSum / (GD_N * v.players.length) * 100) + '%';
+    const ci = document.getElementById('gdCarInfo'); if (ci) ci.textContent = `🚗 자동차 ${(v.gdCar || []).length}/${IT_SEATS}`;
+    const db = document.getElementById('gdDownBtn'); if (db) db.disabled = !(v.gdCar || []).length;
+  }
 }
+/* 🚇 팀전만 — 찾은 친구는 자동차에 태웠다가 땅속 개미집 버블에 옮겨야 팀 점수(gdSum)가 된다.
+   여행·개미집은 이 기기에서만 보이는 개인 화면이라 다른 사람은 그동안에도 계속 풀숲을 찾는다. */
+function gdCarAdd(type){
+  const v = VS; if (!v) return;
+  (v.gdCar = v.gdCar || []).push(type);
+  if (v.gdCar.length === IT_SEATS) toast('자동차가 꽉 찼어요! 🚇 땅속으로 가서 옮겨 볼까요?');
+  gdHud();
+}
+function gdPlace(type){
+  const v = VS; if (!v) return;
+  v.gdBy[v.me] = (v.gdBy[v.me] || 0) + 1; v.gdSum++;
+  vsSend({ t:'placed', n:1 });
+  gdHud();
+}
+function gdTop(title){
+  const v = VS, left = Math.max(0, Math.ceil((v.endAt - performance.now()) / 1000));
+  return `<div class="ttl-top"><button class="ttl-x" data-act="vsExit" aria-label="그만하기">✕</button>
+    <div class="ttl-dots"><span class="ttl-chip" style="background:var(--mint-soft);color:#215a49">${title}</span></div><span class="bh-time${left <= 10 ? ' hurry' : ''}" id="gdTime">⏱ ${left}</span></div>`;
+}
+function gdJourney(dir, next){
+  const v = VS; v.gdScene = dir; clearTimeout(v.gdTun); (v.gdTunT || []).forEach(clearTimeout); v.gdTunT = [];
+  const down = dir === 'down';
+  v.el.innerHTML = `${gdTop(down ? '🚗 슝~ 출발!' : '🚗 풀숲으로!')}
+    <div class="ttl-body it-body"><div class="it-journey">
+      <div class="it-world ${dir}">
+        <div class="it-sky">${itSky()}</div>
+        <div class="it-ground"><div class="it-hole"></div></div>
+        <div class="it-under">${itDirt()}</div>
+      </div>
+      <div class="it-jcar ${dir}"><div class="it-jrot ${dir}"><div class="it-jshake">${itCarSvg(v.gdCar, -1, 'gdSeat')}</div></div></div>
+      <div class="it-poof ${dir}">${down ? '쏙!' : '뿅!'}</div>
+      <p class="it-tunnel-say" id="gdJSay">${down ? '슝~ 하늘 높이 날아올라요! ☁️' : '영차영차~ 풀숲으로 올라가요! ⛏️'}</p>
+    </div></div>`;
+  const say = (ms, t) => v.gdTunT.push(setTimeout(() => { const e = document.getElementById('gdJSay'); if (e && VS === v) e.textContent = t; }, ms));
+  if (down){ itWhoosh(true); say(1250, '빙글~ 이제 땅속으로 쏙! 🕳️'); say(2050, '부릉부릉~ 개미집으로 가요! 🐜'); v.gdTunT.push(setTimeout(() => { itWhoosh(false); }, 1000)); v.gdTunT.push(setTimeout(() => itDrill(1.5), 1800)); }
+  else { itDrill(1.5); say(1500, '뿅! 하늘로 나왔어요! ☀️'); say(2500, '사뿐~ 풀숲에 내려요! 🌱'); v.gdTunT.push(setTimeout(() => itWhoosh(true), 1500)); }
+  v.gdTun = setTimeout(() => { if (VS === v && v.phase === 'play' && v.gdScene === dir) next(); }, 3500);
+}
+function gdEnsureNest(){                                     // 버블이 모자라면 개미집을 더 깊이 판다(혼자 놀기 itCave와 같은 방식)
+  const v = VS, used = Object.keys(v.gdCave || {}).length, need = (v.gdCar || []).length + 2;
+  let extra = 0, n = itNest(0);
+  while (n.slots.length - used < need && extra < 40){ extra++; n = itNest(extra); }
+  v.gdNest = n;
+}
+function gdCaveRender(){
+  const v = VS; if (!v || !v.gd) return;
+  gdEnsureNest();
+  const N = v.gdNest, W = Math.round(Math.min(700, Math.max(300, window.innerWidth - 28))), s = W / 1000, H = Math.round(N.Hd * s);
+  v.gdNs = s;
+  const rooms = N.rooms.map(r => `<span class="it-room" style="left:${(r.x * s).toFixed(0)}px;top:${((r.y - r.ry + 16) * s).toFixed(0)}px;font-size:${Math.max(13, Math.round(34 * s))}px">${esc(r.n)}</span>`).join('');
+  const bubs = N.slots.map((b, i) => { const t = v.gdCave[i], d = b.d * s;
+    return `<button class="it-nb ${t ? 'on' : ''}${itNbKind(t)}${v.gdSel === i ? ' sel' : ''}" data-act="gdBub" data-arg="${i}" style="left:${(b.x * s - d / 2).toFixed(0)}px;top:${(b.y * s - d / 2).toFixed(0)}px;width:${d.toFixed(0)}px;height:${d.toFixed(0)}px"
+      aria-label="${t ? esc(itFriend(t).name) : '빈 버블'}">${t ? itSvg(t) : ''}</button>`; }).join('');
+  v.el.innerHTML = `${gdTop('🐜 우리 팀 개미집')}
+    <div class="ttl-body it-body">
+      <div class="it-say" id="gdCaveSay">${(v.gdCar || []).length ? '차에 탄 친구를 누르고, 빈 버블을 눌러 방에 넣어 줘요 🫧' : '모두 방에 넣었어요! 🌱 풀숲으로 돌아가 더 찾아볼까요?'}</div>
+      <div class="it-nest" id="gdNestEl" style="width:${W}px;height:${H}px">${itNestSvg(N)}${rooms}${bubs}</div>
+      <div class="it-dock"><div class="it-carbox" id="gdCarBox">${itCarSvg(v.gdCar || [], -1, 'gdSeat')}</div>
+        <button class="btn mint" data-act="gdUp">🌱 풀숲으로</button></div>
+    </div>`;
+}
+function gdBubSet(i){
+  const v = VS; if (!v) return;
+  const el = v.el.querySelector(`.it-nb[data-arg="${i}"]`), t = v.gdCave[i]; if (!el) return;
+  el.classList.add('on'); el.classList.remove('sel', 'it-big', 'it-sp');
+  if (itNbKind(t)) el.classList.add(itNbKind(t).trim());
+  el.innerHTML = itSvg(t);
+  el.setAttribute('aria-label', esc(itFriend(t).name));
+}
+ACTS.gdDown = () => {
+  const v = VS; if (!v || v.mode !== 'team' || v.gdScene !== 'garden' || !(v.gdCar || []).length) return;
+  gdJourney('down', () => { v.gdScene = 'cave'; gdCaveRender(); });
+};
+ACTS.gdUp = () => {
+  const v = VS; if (!v || v.gdScene !== 'cave') return;
+  gdJourney('up', () => { v.gdScene = 'garden'; gdRender(); });
+};
+ACTS.gdSeat = (arg) => {
+  const v = VS; if (!v || v.gdScene !== 'cave') return;
+  const i = +arg; if (!(v.gdCar || [])[i]) return;
+  v.gdSel = v.gdSel === i ? null : i;
+  const box = document.getElementById('gdCarBox'); if (box) box.innerHTML = itCarSvg(v.gdCar, v.gdSel == null ? -1 : v.gdSel, 'gdSeat');
+  const say = document.getElementById('gdCaveSay');
+  if (say) say.textContent = v.gdSel != null ? '어느 방에 넣을까요? 빈 버블을 눌러 봐요 🫧' : '차에 탄 친구를 누르고, 빈 버블을 눌러 방에 넣어 줘요 🫧';
+};
+ACTS.gdBub = (arg) => {
+  const v = VS; if (!v || v.gdScene !== 'cave') return;
+  const i = +arg; if (v.gdCave[i] != null) return;
+  if (v.gdSel == null || !(v.gdCar || [])[v.gdSel]){
+    const say = document.getElementById('gdCaveSay'); if (say) say.textContent = '차에 탄 친구를 먼저 눌러 주세요 🚗';
+    return;
+  }
+  const seat = v.gdSel, type = v.gdCar[seat];
+  const from = v.el.querySelector(`#gdCarBox [data-arg="${seat}"] .it-win`), to = v.el.querySelector(`.it-nb[data-arg="${i}"]`);
+  v.gdCar.splice(seat, 1); v.gdSel = null;
+  itFly(from, to, type, () => {                              // rect는 itFly 안에서 바로(동기) 재는 — 차 그림은 그 뒤에 새로 그려도 된다
+    if (VS !== v || v.gdScene !== 'cave') return;
+    v.gdCave[i] = type; gdBubSet(i); itBubPlay(i); itPlop(); gdPlace(type);
+    const say = document.getElementById('gdCaveSay');
+    if (say) say.textContent = (v.gdCar || []).length ? '다음 친구도 방에 넣어 줄까요?' : '모두 방에 넣었어요! 🎉 🌱 풀숲으로 돌아가요';
+  });
+  const box = document.getElementById('gdCarBox'); if (box) box.innerHTML = itCarSvg(v.gdCar, -1, 'gdSeat');
+};
 
 /* ---------- 🔍 틀린 그림 찾기 — 같은 씨앗(seed)이면 두 기기에 똑같은 그림이 나온다 ---------- */
 const SD_THEMES = [
