@@ -260,6 +260,18 @@
   .memcard.flipped{background:var(--surface);border:2px solid var(--blush);}
   .memcard.matched{background:var(--mint-soft);border:2px solid var(--mint-deep);}
   .memcard:active{transform:scale(.94);}
+  .oth-board{display:grid;gap:2px;background:#5BAF75;padding:4px;border-radius:14px;border:3px solid #6B4A52;width:max-content;margin:10px auto;}
+  .oth-c{background:#8FD9A0;border-radius:6px;display:grid;place-items:center;padding:0;}
+  button.oth-c:disabled{cursor:default;}
+  button.oth-c.hint::after{content:'';width:36%;height:36%;border:3px dashed #fff;border-radius:50%;}
+  .oth-d{width:86%;height:86%;border-radius:50%;display:grid;place-items:center;border:2px solid #6B4A52;line-height:1;}
+  .oth-d.me{background:#FFB3C4;} .oth-d.cpu{background:#FFFFFF;}
+  .oth-d.last{box-shadow:0 0 0 3px #FFD98E;}
+  .oth-d.flip{animation:oth-flip .5s ease;}
+  @keyframes oth-flip{0%{transform:scaleX(1);}50%{transform:scaleX(0.05);}100%{transform:scaleX(1);}}
+  .oth-score{padding:4px 12px;border-radius:14px;border:2px solid transparent;}
+  .oth-score.on{background:var(--mint-soft);border-color:var(--mint-deep);}
+  @media (prefers-reduced-motion:reduce){ .oth-d.flip{animation:none;} }
   #starcanvas{width:100%;max-width:460px;aspect-ratio:3/4;border-radius:var(--r-md);background:#FFF3F6;
     display:block;margin:0 auto;touch-action:none;box-shadow:var(--shadow);}
   .matchcol{display:flex;flex-direction:column;gap:8px;}
@@ -3240,12 +3252,14 @@ function viewGames(){
       <button class="btn wide ghost" data-game="pizza" style="justify-content:flex-start">🍕 피자 가게 <span class="newtag">NEW</span></button>
       <button class="btn wide ghost" data-game="oneline" style="justify-content:flex-start">✏️ 한붓그리기 <span class="newtag">NEW</span></button>
       <button class="btn wide ghost" data-game="pattern" style="justify-content:flex-start">🔍 패턴 탐정 <span class="newtag">NEW</span></button>
+      <button class="btn wide ghost" data-game="othello" style="justify-content:flex-start">⚪ 오델로 <span class="newtag">NEW</span> <span class="muted" style="font-size:14px">뚜뚜와 돌 뒤집기</span></button>
     </div>
   </div>`}`;
 }
 
 function gameBody(g){
   if (g === 'stack' && S.view.stk) return stackBody();
+  if (g === 'othello' && S.view.oth) return othBody();
   if (g === 'pizza' && S.view.pz) return pizzaBody();
   if (g === 'pattern' && S.view.pt) return patternBody();
   if (g === 'memory'){
@@ -8034,6 +8048,147 @@ function patternTap(i){
   if (st.q.options[i].ok){ st.streak++; ttChime(); awardStars(1); if (st.streak % 3 === 0){ st.lv++; playLevelUp('pattern'); toast(`${st.lv}단계 탐정이 되었어요! 🔍`); } }
   else st.streak = 0;
   render();
+}
+
+/* ---------- ⚪ 오델로 — 뚜뚜와 돌 뒤집기 ----------
+   내 돌(🐰)로 뚜뚜 돌(🦜)을 양쪽에서 끼우면 내 돌이 된다. 놓을 수 있는 자리는 점선 동그라미로 알려 준다.
+   판 크기(6×6 짧게 · 8×8)와 뚜뚜 솜씨(살살·보통·도전)는 아이가 고른다. 저장하지 않고 열 때마다 새로 시작한다.
+   판은 S.view.oth 에만 있어서 5초 동기화로 화면을 다시 그려도 이어진다. 칸: 0 빈 칸 · 1 나 · 2 뚜뚜 */
+const OTH_DIRS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+const OTH_LV = ['🐣 살살', '🙂 보통', '🔥 도전'];
+function othFlips(b, n, i, p){                               // p 가 i 에 놓으면 뒤집히는 칸들(없으면 놓을 수 없다)
+  if (b[i]) return [];
+  const y0 = Math.floor(i / n), x0 = i % n, q = 3 - p, out = [];
+  OTH_DIRS.forEach(d => {
+    const run = []; let y = y0 + d[0], x = x0 + d[1];
+    while (y >= 0 && y < n && x >= 0 && x < n && b[y * n + x] === q){ run.push(y * n + x); y += d[0]; x += d[1]; }
+    if (run.length && y >= 0 && y < n && x >= 0 && x < n && b[y * n + x] === p) run.forEach(k => out.push(k));
+  });
+  return out;
+}
+function othMoves(b, n, p){
+  const out = [];
+  for (let i = 0; i < n * n; i++){ const f = othFlips(b, n, i, p); if (f.length) out.push({ i, f }); }
+  return out;
+}
+function othPlay(b, p, m){ const nb = b.slice(); nb[m.i] = p; m.f.forEach(k => { nb[k] = p; }); return nb; }
+/* 뚜뚜가 좋아하는 자리 — 모서리는 좋고, 모서리 옆칸은 조심 */
+function othW(n, i){
+  const y = Math.floor(i / n), x = i % n, ey = Math.min(y, n - 1 - y), ex = Math.min(x, n - 1 - x);
+  if (ey === 0 && ex === 0) return 100;
+  if (ey === 1 && ex === 1) return -40;
+  if (ey + ex === 1) return -20;
+  if (ey === 0 || ex === 0) return 10;
+  return 1;
+}
+function othPick(st){
+  const b = st.b, n = st.n, ms = othMoves(b, n, 2); if (!ms.length) return null;
+  if (st.lv === 1){                                                         // 살살 — 조금만 뒤집는 곳 중에서 아무 데나
+    const low = ms.slice().sort((a, b) => a.f.length - b.f.length);
+    return low[playRand(Math.ceil(low.length / 2))];
+  }
+  let best = null, bestS = -1e9;
+  ms.forEach(m => {
+    let s;
+    if (st.lv === 2) s = m.f.length + playRand(100) / 100;                  // 보통 — 많이 뒤집는 곳
+    else {                                                                  // 도전 — 좋은 자리 + 내가 다음에 크게 못 두게
+      let worst = 0;
+      othMoves(othPlay(b, 2, m), n, 1).forEach(r => { const rs = r.f.length * 3 + othW(n, r.i); if (rs > worst) worst = rs; });
+      s = othW(n, m.i) * 2 + m.f.length - worst * 0.5 + playRand(100) / 100;
+    }
+    if (s > bestS){ bestS = s; best = m; }
+  });
+  return best;
+}
+function startOthello(){ S.view.game = 'othello'; S.view.oth = { phase:'setup', n:6, lv:1, hint:true }; render(); }
+function othBegin(){
+  const o = S.view.oth, n = o.n, m = n / 2, b = new Array(n * n).fill(0);
+  b[(m - 1) * n + m - 1] = 2; b[m * n + m] = 2; b[(m - 1) * n + m] = 1; b[m * n + m - 1] = 1;
+  S.view.oth = { phase:'play', n, lv:o.lv, hint:o.hint, b, turn:1, over:false, busy:false, last:-1, flipped:[], paid:false, stars:0,
+    msg:'내 차례예요! 점선 동그라미 중에 한 곳에 놓아 봐요 🐰' };
+  render();
+}
+function othMove(st, p, m){
+  st.b = othPlay(st.b, p, m); st.last = m.i; st.flipped = m.f.concat([m.i]);
+  setTimeout(() => { if (S.view.oth === st) st.flipped = []; }, 700);       // 다음에 다시 그릴 때 뒤집기 애니메이션이 또 나오지 않게
+}
+/* 방금 p 가 뒀다 — 다음은 누구? 놓을 곳이 없으면 쉬고, 둘 다 없으면 끝 */
+function othNext(st, p){
+  const q = 3 - p;
+  if (othMoves(st.b, st.n, q).length){ st.turn = q; st.msg = q === 1 ? '내 차례예요! 🐰' : '🦜 뚜뚜가 생각하고 있어요…'; return; }
+  if (othMoves(st.b, st.n, p).length){
+    st.turn = p;
+    st.msg = q === 1 ? '놓을 곳이 없어서 이번엔 쉬어요. 괜찮아요! 뚜뚜가 한 번 더 두어요 🦜' : '🦜 뚜뚜는 놓을 곳이 없어서 쉬어요. 또 내 차례예요! 🐰';
+    return;
+  }
+  othFinish(st);
+}
+function othFinish(st){
+  st.over = true; st.turn = 0; st.busy = false;
+  const me = st.b.filter(x => x === 1).length, cpu = st.b.filter(x => x === 2).length;
+  if (me > cpu){ st.stars = 2; st.msg = `🎉 이겼어요! ${me} 대 ${cpu}! 정말 멋져요!`; ttChime(); confetti(); }
+  else if (me === cpu){ st.stars = 1; st.msg = `🤝 비겼어요! ${me} 대 ${cpu}. 뚜뚜와 똑같이 잘했어요!`; ttChime(); }
+  else { st.stars = 1; st.msg = `${me} 대 ${cpu}. 아쉽지만 끝까지 해서 정말 멋져요! 한 번만 더 해볼까요? 💪`; }
+  if (!st.paid){ st.paid = true; awardStars(st.stars); }
+}
+function othSchedule(st){                                    // 뚜뚜 차례면 잠깐 생각하는 척 하고 둔다
+  if (st.over || st.turn !== 2) return;
+  st.busy = true;
+  setTimeout(() => {
+    if (S.view.oth !== st || S.view.game !== 'othello' || st.over || st.turn !== 2) return;
+    const m = othPick(st);
+    st.busy = false;
+    if (m){ othMove(st, 2, m); itHop(); }
+    othNext(st, 2); render(); othSchedule(st);
+  }, 800);
+}
+ACTS.othTap = (arg) => {
+  const st = S.view.oth; if (!st || st.phase !== 'play' || st.over || st.turn !== 1 || st.busy) return;
+  const i = +arg, f = othFlips(st.b, st.n, i, 1);
+  if (!f.length){ st.msg = st.hint ? '여기는 놓을 수 없어요. 괜찮아요, 점선 동그라미 자리에 놓아 봐요 🙂' : '여기는 놓을 수 없어요. 뚜뚜 돌을 양쪽에서 끼울 수 있는 곳을 찾아봐요 🙂'; render(); return; }
+  othMove(st, 1, { i, f }); itHop(); othNext(st, 1); render(); othSchedule(st);
+};
+ACTS.othSize = (arg) => { const o = S.view.oth; if (o && o.phase === 'setup'){ o.n = +arg === 8 ? 8 : 6; render(); } };
+ACTS.othLevel = (arg) => { const o = S.view.oth; if (o && o.phase === 'setup'){ o.lv = Math.min(3, Math.max(1, +arg || 1)); render(); } };
+ACTS.othHint = () => { const o = S.view.oth; if (o){ o.hint = !o.hint; render(); } };
+ACTS.othStart = () => { if (S.view.oth) othBegin(); };
+ACTS.othSetup = () => { const o = S.view.oth; if (o){ S.view.oth = { phase:'setup', n:o.n, lv:o.lv, hint:o.hint }; render(); } };
+function othSetupHtml(st){
+  const chip = (act, arg, on, txt) => `<button class="btn ${on ? '' : 'ghost'} sm" data-act="${act}" data-arg="${arg}" aria-pressed="${on}">${txt}</button>`;
+  return `<div class="card stack" style="gap:12px">
+    <h3 class="sub" style="margin:0">⚪ 오델로 — 뚜뚜와 돌 뒤집기</h3>
+    <p class="muted" style="margin:0">내 돌 🐰으로 뚜뚜 돌 🦜을 양쪽에서 끼우면 내 돌로 바뀌어요! 점선 동그라미 자리에 놓을 수 있어요. 틀려도 괜찮아요, 천천히 해봐요 😊</p>
+    <div><div class="muted" style="margin-bottom:6px">판 크기</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${chip('othSize', 6, st.n === 6, '🌱 6×6 짧게')}${chip('othSize', 8, st.n === 8, '🌳 8×8 진짜 오델로')}</div></div>
+    <div><div class="muted" style="margin-bottom:6px">뚜뚜 솜씨</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${OTH_LV.map((t, i) => chip('othLevel', i + 1, st.lv === i + 1, t)).join('')}</div></div>
+    <div class="row" style="gap:8px">${chip('othHint', '', st.hint, st.hint ? '💡 놓을 곳 알려 주기 켜짐' : '💡 놓을 곳 알려 주기 꺼짐')}</div>
+    <button class="btn wide" data-act="othStart">▶ 시작!</button>
+  </div>`;
+}
+function othBody(){
+  const st = S.view.oth;
+  if (st.phase === 'setup') return othSetupHtml(st);
+  const n = st.n, W = Math.round(Math.min(440, Math.max(240, window.innerWidth - 64))), c = Math.floor((W - 8) / n);
+  const hints = st.turn === 1 && !st.over && st.hint ? othMoves(st.b, n, 1).map(m => m.i) : [];
+  const fl = st.flipped || [], me = st.b.filter(x => x === 1).length, cpu = st.b.filter(x => x === 2).length;
+  const cells = st.b.map((v, i) => {
+    if (v){
+      return `<div class="oth-c" style="width:${c}px;height:${c}px"><span class="oth-d ${v === 1 ? 'me' : 'cpu'}${fl.indexOf(i) >= 0 ? ' flip' : ''}${st.last === i ? ' last' : ''}" style="font-size:${Math.round(c * 0.5)}px">${v === 1 ? '🐰' : '🦜'}</span></div>`;
+    }
+    const can = hints.indexOf(i) >= 0;
+    return `<button class="oth-c${can ? ' hint' : ''}" data-act="othTap" data-arg="${i}" style="width:${c}px;height:${c}px" aria-label="${Math.floor(i / n) + 1}줄 ${i % n + 1}칸${can ? ', 놓을 수 있어요' : ''}" ${st.over || st.turn !== 1 || st.busy ? 'disabled' : ''}></button>`;
+  }).join('');
+  return `<div class="card">
+    <div class="row" style="margin-bottom:6px"><h3 class="sub grow" style="margin:0">⚪ 오델로</h3><span class="muted">${n}×${n} · ${OTH_LV[st.lv - 1]}</span></div>
+    <div class="row" style="justify-content:center;gap:10px;font-family:var(--display);font-size:22px">
+      <span class="oth-score${st.turn === 1 ? ' on' : ''}">🐰 나 <b>${me}</b></span><span class="oth-score${st.turn === 2 ? ' on' : ''}">🦜 뚜뚜 <b>${cpu}</b></span></div>
+    <div class="oth-board" style="grid-template-columns:repeat(${n},${c}px)">${cells}</div>
+    <p style="text-align:center;font-family:var(--display);font-size:20px;margin:8px 0">${esc(st.msg)}</p>
+    ${st.over ? `${S.parentView ? '' : `<p class="muted" style="text-align:center;margin:0 0 8px">⭐ +${st.stars}</p>`}
+      <div class="row" style="gap:8px"><button class="btn grow" data-act="othStart">🔁 한 번 더</button><button class="btn ghost grow" data-act="othSetup">⚙️ 판 바꾸기</button></div>`
+      : `<div class="row" style="justify-content:center"><button class="btn ghost sm" data-act="othHint">${st.hint ? '💡 알려 주기 끄기' : '💡 알려 주기 켜기'}</button></div>`}
+  </div>`;
 }
 
 /* ---------- ✏️ 한붓그리기 — 손가락을 떼지 않고 모든 칸을 한 번씩 ----------
@@ -13050,6 +13205,7 @@ document.addEventListener('click', async (e) => {
   if (d.game === 'stack'){ startStack(); return; }
   if (d.game === 'pizza'){ startPizza(); return; }
   if (d.game === 'pattern'){ startPattern(); return; }
+  if (d.game === 'othello'){ startOthello(); return; }
   if (d.game === 'oneline'){ S.view.game = 'oneline'; openOneline(); return; }
   if (d.game === 'itto'){ S.view.game = 'itto'; ittoOpen(); return; }
   if (d.game === 'bear'){ S.view.game = 'bear'; bearOpen(); return; }
