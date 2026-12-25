@@ -279,16 +279,19 @@
   .typ-text.oops{animation:typ-oops .35s ease;}
   @keyframes typ-oops{25%{transform:translateX(-7px);}75%{transform:translateX(7px);}}
   .typ-made{font-family:var(--display);font-size:24px;text-align:center;color:#3F8F66;min-height:36px;}
-  .typ-kb{max-width:620px;margin:0 auto;display:flex;flex-direction:column;gap:6px;user-select:none;-webkit-user-select:none;}
-  .typ-row{display:flex;gap:4px;justify-content:center;}
-  .typ-k{flex:1;min-width:0;height:50px;padding:0;border-radius:10px;border:2px solid #E6D3D8;color:#6B4A52;font-family:var(--display);font-size:22px;touch-action:manipulation;-webkit-touch-callout:none;}
+  .typ-kb{position:relative;margin:0 auto;user-select:none;-webkit-user-select:none;}
+  .typ-k{position:absolute;box-sizing:border-box;padding:0;display:flex;align-items:center;justify-content:center;border-radius:9px;border:2px solid #E6D3D8;color:#6B4A52;font-family:var(--display);touch-action:manipulation;-webkit-touch-callout:none;}
   .typ-k.f0,.typ-k.f7{background:#FFE3EA;} .typ-k.f1,.typ-k.f6{background:#FFF0CC;}
   .typ-k.f2,.typ-k.f5{background:#DDF3E4;} .typ-k.f3{background:#DCEBFA;} .typ-k.f4{background:#EAE3FA;}
   .typ-k.home{text-decoration:underline;text-underline-offset:5px;}
-  .typ-k.wide1{flex:1.5;background:#fff;} .typ-k.wide1.on{background:#6B4A52;color:#fff;}
-  .typ-k.space{flex:0 0 55%;height:44px;background:#fff;font-size:16px;}
-  .typ-k.next{border-color:var(--berry);border-width:4px;background:#FFB3C4;transform:scale(1.08);}
-  @media (prefers-reduced-motion:reduce){ .typ-text.oops{animation:none;} .typ-k.next{transform:none;} }
+  .typ-k.deco{background:#F4EEF0;color:#B9A8AD;}
+  .typ-k.wide1{background:#fff;} .typ-k.wide1.on{background:#6B4A52;color:#fff;}
+  .typ-k.space{background:#fff;font-size:15px !important;}
+  .typ-k.next{border-color:var(--berry);border-width:4px;background:#FFB3C4;}
+  .typ-k.hit{transform:translateY(3px) scale(.9);background:#9BE0C8;}
+  .typ-hands{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;font-family:var(--display);}
+  @media (prefers-reduced-motion:reduce){ .typ-text.oops{animation:none;} .typ-k.hit{transform:none;} }
+  #demoBar{position:relative;z-index:30;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:6px 10px;background:#FFF1D6;color:#6B4A52;font-size:14px;text-align:center;}
   #starcanvas{width:100%;max-width:460px;aspect-ratio:3/4;border-radius:var(--r-md);background:#FFF3F6;
     display:block;margin:0 auto;touch-action:none;box-shadow:var(--shadow);}
   .matchcol{display:flex;flex-direction:column;gap:8px;}
@@ -1285,6 +1288,7 @@ const S = {
   sb:null, familyId:null,
   db:null, sample:null, assets:null, downloads:null,
   capsResolved:false, persistent:false,
+  demo:false,             // 👀 둘러보기 — 서버에 연결하지 않고 메모리에서만
   data:Object.fromEntries(COLLS.map(c=>[c,[]])),
   settings:{ pin:'1234', gameMinutes:20, weeklyGoal:20, cats:DEFAULT_CATS.slice(),
              kakaoKey:'', weather:null, geo:null },
@@ -1463,6 +1467,7 @@ function resolveFamilyId(){
   return id;
 }
 function familyLink(){
+  if (S.demo) return `${location.origin}${location.pathname}?demo=1`;
   return location.protocol.startsWith('http')
     ? `${location.origin}${location.pathname}#f=${S.familyId}`
     : `(주소는 인터넷에 올린 뒤에 생겨요) #f=${S.familyId}`;
@@ -1535,7 +1540,7 @@ async function sbAllItems(){
 /* 수파베이스에서 전체를 한 번 읽어 화면 상태를 갈아끼운다.
    실시간 구독 대신 5초 폴링 — 코드가 단순하고 RLS 헤더 방식과도 잘 맞는다. */
 async function sbPull(){
-  if (!S.sb) return;
+  if (!S.sb || S.demo) return;
   if (SYNC.busy && S.persistent) return;            // 쓰는 중이면 이번 차례는 건너뛴다
   const gen0 = SYNC.gen;
   try {
@@ -1543,6 +1548,7 @@ async function sbPull(){
       sbAllItems(),
       S.sb.from('settings').select('data').eq('family_id', S.familyId).maybeSingle()
     ]);
+    if (S.demo) return;                                               // 받아 오는 사이에 둘러보기를 눌렀다
     if (S.persistent && (SYNC.busy || SYNC.gen !== gen0)) return;   // 받아 오는 사이에 내가 쓴 게 있으면 이번 결과는 버린다
     // 바뀐 게 없으면 화면을 다시 그리지 않는다.
     // 매번 다시 그리면 입력칸이 새로 만들어져 쓰던 글자가 5초마다 지워진다(첫 화면의 아이 이름 등).
@@ -1663,6 +1669,7 @@ function allDoneToday(kidId){
 }
 function activeUnlock(kidId){
   const now = Date.now();
+  if (S.demo) return { id:'demo', kidId, expiresAt:new Date(now + 3600000).toISOString() };   // 👀 둘러보기는 놀이가 늘 열려 있다
   return S.data.unlocks.find(u => u.kidId===kidId && new Date(u.expiresAt).getTime() > now);
 }
 /* 한 주의 기록 — back 0 이번 주, 1 지난주. 노력은 공부한 시간(분) + 뚜뚜에게 말해 본 횟수, 착한 일은 받은 칭찬 스티커 */
@@ -2448,13 +2455,14 @@ function kpinHash(kidId, seq){ let h = 5381; const s = kidId + '|' + seq.join('-
 function kidEnter(id, then){
   const k = kid(id); if (!k) return;
   KP.kid = id; KP.seq = []; KP.err = ''; KP.first = ''; KP.then = then || null;
+  if (S.demo){ kidEnterNow(id); return; }
   KP.mode = k.kpin ? 'check' : 'new';
   openModal(kpinSheet());
 }
 function kidEnterNow(id){
   if (!kid(id)) return;
   parentOff();                                               // 이 기기는 이제 아이가 쓴다 — 부모님으로 들어온 상태는 끝
-  S.kidId = id; lsSet('dolearn.kid', id); S.tab = 'today'; closeModal(); render();
+  S.kidId = id; if (!S.demo) lsSet('dolearn.kid', id); S.tab = 'today'; closeModal(); render();
   const f = KP.then; KP.then = null; if (f) setTimeout(f, 80);
 }
 function kpinSheet(){
@@ -2505,6 +2513,7 @@ function stampSvg(){
 
 function draw(){
   const screen = $('#screen'), tabs = $('#tabs'), who = $('#whoami'), home = $('#homeBtn');
+  demoBar();
   if (S.parentView && !parentOn()){                          // 부모님 모드가 끝났다(15분) — 시작 화면으로
     S.parentView = false; parentOff(); S.kidId = null; S.tab = 'today'; S.view.game = null;
     setTimeout(() => toast('부모님 모드가 잠겼어요. 다시 볼 때는 비밀번호를 눌러요 🔒'), 60);
@@ -2594,6 +2603,10 @@ function viewSetup(){
           놀이 승인과 부모님 관리에 써요. 아이들이 보지 않을 때 정해주세요.</p>
       </div>
       <button class="btn wide" id="setupGo">시작하기</button>
+    </div>
+    <div class="card stack" style="width:100%;max-width:380px;gap:6px">
+      <button class="btn ghost wide" data-act="demoStart">👀 먼저 둘러보기</button>
+      <p class="muted" style="margin:0;font-size:13px;text-align:center">이름을 적지 않고 예시 아이들로 모든 화면과 놀이를 써 봐요. 저장되지 않아요.</p>
     </div>
     <div class="card" style="width:100%;max-width:380px;background:var(--mint-soft)">
       <b>이미 다른 기기에서 쓰고 있나요?</b>
@@ -3233,7 +3246,11 @@ function viewGames(){
 
   const left = un ? (new Date(un.expiresAt).getTime() - Date.now())/1000 : 0;
   const g = S.view.game, pk = curKid();
-  const top = S.parentView                                      // 👪 부모님 모드 — 허락 받기 대신 열어 주기·잠그기
+  const top = S.demo && !S.parentView
+    ? `<div class="card row" style="background:var(--mint-soft)"><div class="grow"><b>👀 둘러보기 — 놀이가 모두 열려 있어요</b>
+        <div class="muted" style="font-size:13px">실제로는 오늘 할 일을 다 하고 부모님이 허락해야 열려요.</div></div>
+        ${g ? `<button class="btn ghost sm" id="quitGame">그만하기</button>` : ''}</div>`
+    : S.parentView                                              // 👪 부모님 모드 — 허락 받기 대신 열어 주기·잠그기
     ? `<div class="card row" style="background:#FFF6E6;flex-wrap:wrap">
       <div class="grow"><div class="muted">👪 ${esc(pk ? pk.name : '')}의 놀이 시간</div>
         <div class="big" style="font-size:28px"${un ? ' id="unlockLeft"' : ''}>${un ? fmtClock(left) : '잠겨 있어요 🔒'}</div>
@@ -3562,6 +3579,7 @@ function notifyTab(){
 }
 
 async function tgRefresh(userAsked){
+  if (S.demo){ S.view.tg = { loading:false, error:'둘러보기에서는 알림 연결을 쉬어요.' }; return; }
   S.view.tg = { ...(S.view.tg || {}), loading:true };
   if (S.view.parentTab === 'notify') parentShow();
   let next;
@@ -8359,16 +8377,79 @@ function typTopHtml(st, oops){
     <p class="muted" style="text-align:center;margin:0 0 6px;min-height:20px">${how}</p>`;
 }
 function typLabel(st, x){ return st.lang === 'en' ? x[3] : (st.shift && x[2] ? x[2] : x[1]); }
+/* 자판 자리 — 화면 너비에 맞춰 직접 계산한다(손 그림을 같은 좌표에 겹치려고). 가로 10.65칸, 줄 높이 h */
+function typGeom(max){
+  const W = Math.round(Math.min(max || 660, Math.max(280, window.innerWidth - 72)));
+  const u = W / 10.65, h = Math.round(Math.min(48, Math.max(34, u * 1.08))), pos = {}, x0 = [0.4, 0.65, 1.15];
+  TYP_ROWS.forEach((r, ri) => r.forEach((k, i) => { pos[k[0]] = { x:(x0[ri] + i + 0.5) * u, y:(ri + 0.5) * h, w:u }; }));
+  pos.Semi = { x:10.15 * u, y:1.5 * h, w:u };                    // 오른손 새끼손가락의 집(;)
+  pos.Shift = { x:0.575 * u, y:2.5 * h, w:1.15 * u };
+  pos.ShiftR = { x:9.4 * u, y:2.5 * h, w:2.5 * u };
+  pos.Space = { x:5.65 * u, y:3.5 * h, w:5.5 * u };
+  return { W, H:Math.round(h * 5.2), u, h, pos };
+}
+const TYP_HOME = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyJ', 'KeyK', 'KeyL', 'Semi'];     // 손가락 0~7 의 집
+/* 이번에 누를 것 — [{ finger 0~9(8 왼 엄지·9 오른 엄지), code, text }] */
+function typMoves(st){
+  const want = typNextKey(st); if (!want || !st.hint) return [];
+  if (want.k === ' ') return [{ finger:9, code:'Space', text:'␣' }];
+  const f = typFind(want.k); if (!f) return [];
+  const out = [{ finger:f.x[4], code:f.x[0], text:want.k }];
+  if (f.shift) out.push(f.x[4] <= 3 ? { finger:7, code:'ShiftR', text:'⇧' } : { finger:0, code:'Shift', text:'⇧' });   // 윗글쇠는 반대 손 새끼손가락
+  return out;
+}
+/* 두 손 그림. caps 가 참이면(화면 자판 없이) 손가락 아래 글쇠만 작게 그린다 */
+function typHandsSvg(st, g, caps){
+  const u = g.u, h = g.h, P = g.pos, moves = typMoves(st), by = {};
+  moves.forEach(m => { by[m.finger] = m; });
+  const mir = x => 11.3 * u - x;
+  const L = [[1.6, 4.45], [2.3, 4.2], [3.05, 4.15], [3.75, 4.35]];
+  const base = i => i < 4 ? { x:L[i][0] * u, y:L[i][1] * h } : (i < 8 ? { x:mir(L[7 - i][0] * u), y:L[7 - i][1] * h } : { x:i === 8 ? 3.5 * u : mir(3.5 * u), y:4.75 * h });
+  const home = i => i < 8 ? P[TYP_HOME[i]] : { x:i === 8 ? 4.75 * u : mir(4.75 * u), y:3.6 * h };
+  const tip = i => by[i] ? (by[i].code === 'Space' ? home(i) : P[by[i].code]) : home(i);
+  const wd = (u * 0.6).toFixed(1);
+  const finger = (i, fill, edge) => { const b = base(i), t = tip(i);
+    return `<line x1="${b.x.toFixed(1)}" y1="${b.y.toFixed(1)}" x2="${t.x.toFixed(1)}" y2="${t.y.toFixed(1)}" stroke="${edge}" stroke-width="${+wd + 3}" stroke-linecap="round"/>` +
+      `<line x1="${b.x.toFixed(1)}" y1="${b.y.toFixed(1)}" x2="${t.x.toFixed(1)}" y2="${t.y.toFixed(1)}" stroke="${fill}" stroke-width="${wd}" stroke-linecap="round"/>`; };
+  const palm = cx => `<ellipse cx="${cx.toFixed(1)}" cy="${(4.75 * h).toFixed(1)}" rx="${(1.55 * u).toFixed(1)}" ry="${(0.75 * h).toFixed(1)}" fill="#F7CDB0" stroke="#C99678" stroke-width="1.5"/>`;
+  let capsSvg = '';
+  if (caps){
+    const codes = TYP_HOME.slice(); moves.forEach(m => { if (m.code !== 'Space' && codes.indexOf(m.code) < 0) codes.push(m.code); });
+    const label = c => { if (c === 'Semi') return ';'; if (c.indexOf('Shift') === 0) return '⇧'; for (const r of TYP_ROWS) for (const x of r) if (x[0] === c) return typLabel(st, x); return ''; };
+    capsSvg = codes.map(c => `<rect x="${(P[c].x - u / 2 + 2).toFixed(1)}" y="${(P[c].y - h / 2 + 2).toFixed(1)}" width="${(u - 4).toFixed(1)}" height="${h - 4}" rx="8" fill="#fff" stroke="#E6D3D8" stroke-width="2"/>` +
+      `<text x="${P[c].x.toFixed(1)}" y="${P[c].y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${(u * 0.42).toFixed(1)}" fill="#6B4A52">${label(c)}</text>`).join('') +
+      `<rect x="${(2.9 * u).toFixed(1)}" y="${(3 * h + 3).toFixed(1)}" width="${(5.5 * u).toFixed(1)}" height="${h - 6}" rx="8" fill="#fff" stroke="#E6D3D8" stroke-width="2"/>`;
+  }
+  const rest = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter(i => !by[i]).map(i => finger(i, '#F7CDB0', '#C99678')).join('');
+  const act = moves.map(m => { const t = tip(m.finger);
+    return `<g><animateTransform attributeName="transform" type="translate" values="0 -3;0 3;0 -3" dur="0.7s" repeatCount="indefinite"/>
+      ${finger(m.finger, '#FF8FA8', '#C94F6D')}
+      <circle cx="${t.x.toFixed(1)}" cy="${t.y.toFixed(1)}" r="${(u * 0.34).toFixed(1)}" fill="#fff" stroke="#C94F6D" stroke-width="2.5"/>
+      <text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${(u * 0.42).toFixed(1)}" fill="#6B4A52">${esc(m.text)}</text></g>
+      <circle cx="${t.x.toFixed(1)}" cy="${t.y.toFixed(1)}" r="${(u * 0.34).toFixed(1)}" fill="none" stroke="#FF8FA8" stroke-width="3">
+        <animate attributeName="r" values="${(u * 0.34).toFixed(1)};${(u * 0.72).toFixed(1)}" dur="0.7s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="1;0" dur="0.7s" repeatCount="indefinite"/></circle>`; }).join('');
+  return `<svg class="typ-hands" width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" aria-hidden="true">${capsSvg}
+    <g opacity="${caps ? 0.75 : 0.5}">${palm(2.65 * u)}${palm(mir(2.65 * u))}${rest}</g><g opacity="0.92">${act}</g></svg>`;
+}
 function typKbHtml(st){
-  const want = typNextKey(st) || { k:'' }, f = st.hint ? typFind(want.k) : null;
-  const key = x => `<button class="typ-k f${x[4]}${f && f.x === x ? ' next' : ''}${x[0] === 'KeyF' || x[0] === 'KeyJ' ? ' home' : ''}" data-tk="${x[0]}">${typLabel(st, x)}</button>`;
-  const shift = st.lang === 'ko' ? `<button class="typ-k wide1${st.shift ? ' on' : ''}${f && f.shift && !st.shift ? ' next' : ''}" data-tk="Shift" aria-label="윗글쇠">⇧</button>` : '';
-  return `<div class="typ-kb">
-    <div class="typ-row">${TYP_ROWS[0].map(key).join('')}</div>
-    <div class="typ-row" style="padding:0 4%">${TYP_ROWS[1].map(key).join('')}</div>
-    <div class="typ-row" style="padding:0 ${st.lang === 'ko' ? '2%' : '12%'}">${shift}${TYP_ROWS[2].map(key).join('')}</div>
-    <div class="typ-row"><button class="typ-k space${st.hint && want.k === ' ' ? ' next' : ''}" data-tk="Space">띄어쓰기</button></div>
+  const g = typGeom(), h = g.h, moves = typMoves(st), next = {};
+  moves.forEach(m => { next[m.code] = 1; });
+  const at = (p, rows) => `left:${(p.x - p.w / 2 + 1.5).toFixed(1)}px;top:${(p.y - h / 2 + 2).toFixed(1)}px;width:${(p.w - 3).toFixed(1)}px;height:${h - 4}px;font-size:${Math.round(Math.min(22, g.u * 0.5))}px`;
+  const key = x => `<button class="typ-k f${x[4]}${next[x[0]] ? ' next' : ''}${x[0] === 'KeyF' || x[0] === 'KeyJ' ? ' home' : ''}" data-tk="${x[0]}" style="${at(g.pos[x[0]])}">${typLabel(st, x)}</button>`;
+  const shift = code => `<button class="typ-k wide1${st.shift ? ' on' : ''}${next[code] && !st.shift ? ' next' : ''}" data-tk="${code}" style="${at(g.pos[code])}" aria-label="윗글쇠">⇧</button>`;
+  return `<div class="typ-kb" style="width:${g.W}px;height:${g.H}px">
+    ${TYP_ROWS.map(r => r.map(key).join('')).join('')}
+    <div class="typ-k deco" style="${at(g.pos.Semi)}">;</div>
+    ${st.lang === 'ko' ? shift('Shift') + shift('ShiftR') : ''}
+    <button class="typ-k space${next.Space ? ' next' : ''}" data-tk="Space" style="${at(g.pos.Space)}">띄어쓰기</button>
+    <div id="typHandsBox">${typHandsSvg(st, g, false)}</div>
   </div>`;
+}
+/* 블루투스 키보드로 칠 때 — 화면 자판은 가리고 손 그림만 */
+function typGuideHtml(st){
+  const g = typGeom(480);
+  return `<div class="typ-kb" style="width:${g.W}px;height:${g.H}px"><div id="typHandsBox" data-caps="1">${typHandsSvg(st, g, true)}</div></div>`;
 }
 function typBody(){
   const st = S.view.typ;
@@ -8390,7 +8471,7 @@ function typBody(){
 }
 function typPlayHtml(st){
   const kb = TYP.hard
-    ? `<div style="text-align:center;margin-top:8px"><div class="muted" style="margin-bottom:6px">⌨️ 키보드로 치고 있어요</div>
+    ? `${typGuideHtml(st)}<div style="text-align:center;margin-top:4px"><span class="muted">⌨️ 키보드로 치고 있어요 </span>
         <button class="btn ghost sm" data-act="typDevice" data-arg="screen">🖐 화면 자판 보기</button></div>`
     : typKbHtml(st);
   return `<div id="typTop">${typTopHtml(st)}</div>${kb}`;
@@ -8399,19 +8480,29 @@ function typPlayHtml(st){
 function typUpdate(oops){
   const st = S.view.typ, box = document.getElementById('typBox'); if (!st || !box || st.phase !== 'play') return;
   box.querySelector('#typTop').innerHTML = typTopHtml(st, oops);
-  const want = typNextKey(st) || { k:'' }, f = st.hint ? typFind(want.k) : null;
+  const hands = box.querySelector('#typHandsBox');
+  if (hands) hands.innerHTML = typHandsSvg(st, typGeom(hands.getAttribute('data-caps') ? 480 : 0), !!hands.getAttribute('data-caps'));
+  const next = {}; typMoves(st).forEach(m => { next[m.code] = 1; });
   box.querySelectorAll('[data-tk]').forEach(el => {
     const code = el.getAttribute('data-tk');
-    if (code === 'Shift'){ el.classList.toggle('on', st.shift); el.classList.toggle('next', !!(f && f.shift && !st.shift)); return; }
-    if (code === 'Space'){ el.classList.toggle('next', st.hint && want.k === ' '); return; }
-    for (const r of TYP_ROWS) for (const x of r) if (x[0] === code){ el.textContent = typLabel(st, x); el.classList.toggle('next', !!(f && f.x === x)); }
+    el.classList.toggle('next', !!next[code] && !(st.shift && code.indexOf('Shift') === 0));
+    if (code.indexOf('Shift') === 0){ el.classList.toggle('on', st.shift); return; }
+    for (const r of TYP_ROWS) for (const x of r) if (x[0] === code) el.textContent = typLabel(st, x);
   });
 }
+function typHit(code){                                          // 누른 글쇠가 쏙 들어가는 모양
+  const el = document.querySelector('#typBox [data-tk="' + code + '"]'); if (!el) return;
+  el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 160);
+}
+window.addEventListener('resize', () => {                       // 아이패드를 돌리면 자판·손 그림을 다시 맞춘다
+  const st = S.view.typ, box = document.getElementById('typBox');
+  if (st && box && S.view.game === 'typing' && st.phase === 'play') box.innerHTML = typPlayHtml(st);
+});
 function typTouch(code, shiftKey){                              // 글쇠 하나 (화면·진짜 키보드 공통)
   const st = S.view.typ; if (!st || st.phase !== 'play') return false;
-  if (code === 'Space'){ typPress(' '); return true; }
+  if (code === 'Space'){ typPress(' '); typHit(code); return true; }
   for (const r of TYP_ROWS) for (const x of r) if (x[0] === code){
-    typPress(st.lang === 'en' ? x[3] : (shiftKey && x[2] ? x[2] : x[1])); return true;
+    typPress(st.lang === 'en' ? x[3] : (shiftKey && x[2] ? x[2] : x[1])); typHit(code); return true;
   }
   return false;
 }
@@ -8420,7 +8511,7 @@ document.addEventListener('pointerdown', (e) => {
   const st = S.view.typ; if (!el || !st || st.phase !== 'play' || e.button > 0) return;
   e.preventDefault();
   const code = el.getAttribute('data-tk');
-  if (code === 'Shift'){ st.shift = !st.shift; typUpdate(); return; }
+  if (code === 'Shift' || code === 'ShiftR'){ st.shift = !st.shift; typUpdate(); return; }
   typTouch(code, st.shift);
 });
 /* 진짜 키보드 — 글쇠 자리(e.code)로 읽어서 한글/영어 입력 상태와 상관없이 된다 */
@@ -9737,6 +9828,7 @@ ACTS.vsNo = () => { const p = Object.values(VSN.peers).find(x => x.where === 'lo
 function vsOpen(game, asId){
   if (VS) return;
   const k = curKid(), me = asId || (S.parentView && S.parentId ? 'p:' + S.parentId : (k ? k.id : '')); if (!me) return;   // 부모님 모드면 부모님으로
+  if (S.demo){ toast('둘러보기에서는 같이 놀기는 쉬어요. 우리 가족을 만들면 함께 놀 수 있어요 🤝'); return; }
   if (!S.sb || window.claude){ toast('같이 놀기는 인터넷에 연결된 앱에서만 할 수 있어요'); return; }
   nvUnlock(); audioCtx();
   const peer = Object.values(VSN.peers).find(p => p.where === 'lobby' && p.game);   // 먼저 온 사람이 고른 놀이·방식으로
@@ -14329,6 +14421,38 @@ async function clearSample(){
   await Store.saveSettings({ sampleLoaded:false });
 }
 
+/* ---------- 👀 둘러보기 — 처음 온 사람이 이름을 만들지 않고 모든 화면을 써 본다 ----------
+   서버에 연결하지 않고(S.sb = null) 예시 아이 둘과 예시 기록을 메모리에만 둔다. 새로고침하면 사라진다.
+   그림 비밀번호는 건너뛰고, 놀이는 모두 열려 있고, 부모님 비밀번호는 0000. 첫 화면 단추나 주소 ?demo=1 로 들어온다.
+   같이 놀기·텔레그램 알림은 쉰다(가족 저장이 필요하다). */
+async function startDemo(){
+  if (S.demo) return;
+  S.demo = true; S.sb = null; S.db = null; S.capsResolved = true; S.persistent = true; S.familyId = 'demo';
+  S.data = Object.fromEntries(COLLS.map(c => [c, []]));
+  S.settings = { ...S.settings, pin:'0000', pinSet:true, ownerNick:'', parents:[], ownerKid:'', telegram:null, sampleLoaded:false };
+  const now = new Date().toISOString();
+  await Store.add('profiles', { name:'하늘', avatar:AVATARS[0], colorIdx:0, stars:12, nameEn:'Sky', arScore:2.5, arAt:now,
+    style:{ compete:'high', pace:'quick', strengths:['leader'] }, createdAt:now }, 'demo-k1');
+  await Store.add('profiles', { name:'바다', avatar:AVATARS[1], colorIdx:1, stars:9, nameEn:'Ocean', arScore:2.4, arAt:now,
+    style:{ compete:'low', pace:'careful', strengths:['smart'] }, createdAt:new Date(Date.now() + 1).toISOString() }, 'demo-k2');
+  await seedSample();
+  const ids = ['demo-k1', 'demo-k2'];
+  await Store.add('scripts', { ...JSON.parse(JSON.stringify(TT_SAMPLE)), kidIds:ids, contestDate:'', sample:true, createdAt:now });
+  await Store.add('dlists', { no:0, title:'예시', lines:DT_SAMPLE.slice(), kidIds:[], testDate:'', sample:true, createdAt:now });
+  await Store.add('chat', { room:'family', from:'parent', text:'두런두런에 온 걸 환영해! 마음껏 둘러봐 💕', at:now });
+  S.kidId = null; S.tab = 'today'; S.view = {};
+  render();
+  if (!todayWeather()) autoWeather(false);
+}
+ACTS.demoStart = () => startDemo();
+ACTS.demoExit = () => { location.href = location.pathname; };
+function demoBar(){
+  if (!S.demo || $('#demoBar')) return;
+  const bar = document.createElement('div'); bar.id = 'demoBar';
+  bar.innerHTML = '<span>👀 둘러보기 중 · 저장되지 않아요 · 부모님 비밀번호 <b>0000</b></span><button class="btn ghost sm" data-act="demoExit">나가기</button>';
+  document.body.insertBefore(bar, document.body.firstChild);
+}
+
 /* ---------- 🧹 새로 시작하기 — 아이별 기록을 모두 지우고 처음부터 다시 쌓는다 ----------
    남는 것: 스피치 원고·받아쓰기 급수표(샘플이 아닌 것), 아이 프로필(이름·그림·색·성향·영어 이름·AR·그림 비밀번호), 부모님 계정, 설정, 사전 저장(dict).
    지우는 것: RESET_COLLS 모두 + 음성 메시지(vclip) + 샘플 원고·급수표 + 프로필의 별·놀이 기록(이또·마음 친구·숨바꼭질·생각 놀이 단계)·알림 기록.
@@ -14439,7 +14563,7 @@ setInterval(() => {
   if (S.kidId && Date.now() % 3000 < 1000) notiCheck();
 
   // 부모님이 다른 기기에서 승인해 주면 여기서 알아채고 축하해 준다
-  if (un && S.celebrated !== un.id){ S.celebrated = un.id; confetti(); render(); }
+  if (un && !S.demo && S.celebrated !== un.id){ S.celebrated = un.id; confetti(); render(); }
   if (!un) S.celebrated = null;
 
   if (S.tab === 'games' && S.kidId && !un && S.view.game){
@@ -14466,6 +14590,7 @@ document.addEventListener('visibilitychange', () => {
    시작
    ============================================================ */
 function start(){
+  if (new URLSearchParams(location.search).get('demo') != null){ startDemo(); return; }   // 👀 둘러보기 링크
   S.fromTelegram = new URLSearchParams(location.hash.slice(1)).get('tg') === '1';   // 텔레그램 "열어주러 가기" 단추로 열었다
   S.familyId = resolveFamilyId();
   // 앱을 열면 항상 메인 홈(시작 화면)부터. 누가 공부할지는 매번 고른다.
