@@ -8301,14 +8301,18 @@ function typPress(k){
   st.missed = false; st.shift = false; st.pos++;
   ttTone(660 + (st.pos % 5) * 60, 0, 0.07, 0.07);
   if (st.pos < st.keys.length){ st.msg = '좋아요! 👍'; typUpdate(); return; }
-  st.i++;
-  if (st.i < st.items.length){
-    st.pos = 0; st.keys = typKeys(st.items[st.i]);
-    st.msg = PLAY_OK_TYP[playRand(PLAY_OK_TYP.length)]; itPop(); typUpdate(); return;
-  }
-  typFinish(st);
+  /* 다 맞혔다 — 초록색으로 다 친 모습을 1초 보여 주고 다음으로 (그동안 누른 글쇠는 듣지 않는다) */
+  st.msg = PLAY_OK_TYP[playRand(PLAY_OK_TYP.length)]; itPop(); typUpdate();
+  const t1 = Date.now();
+  setTimeout(() => {
+    if (S.view.typ !== st || S.view.game !== 'typing' || st.phase !== 'play') return;
+    st.t0 += Date.now() - t1;                                   // 기다린 시간은 타수에서 뺀다
+    if (st.i + 1 < st.items.length){ st.i++; st.pos = 0; st.keys = typKeys(st.items[st.i]); typUpdate(); }
+    else typFinish(st);
+  }, 1000);
 }
 const PLAY_OK_TYP = ['우와, 잘 쳤어요! 👏', '척척! 다음도 해봐요', '멋져요! 손가락이 쑥쑥 🌱', '최고예요! ✨'];
+function typNextMode(mode){ const m = TYP_MODES[TYP_MODES.findIndex(x => x[0] === mode) + 1]; return m || null; }
 function typFinish(st){
   st.phase = 'done';
   const key = st.lang + '|' + st.mode, sec = Math.max(1, (Date.now() - st.t0) / 1000);
@@ -8317,6 +8321,12 @@ function typFinish(st){
   st.pct = st.total ? Math.round(st.first * 100 / st.total) : 0;
   st.stars = st.pct >= 90 ? 2 : 1;
   ttChime(); confetti(); awardStars(st.stars); render();
+  const next = typNextMode(st.mode);
+  if (next) setTimeout(() => {                                  // 2초 뒤 다음 연습으로 (그사이 단추를 누르면 그쪽이 먼저)
+    if (S.view.typ !== st || S.view.game !== 'typing' || S.tab !== 'games') return;
+    st.mode = next[0]; typBegin();
+    S.view.typ.msg = `다음 연습 ${next[1]} 시작! 🚀`; typUpdate();
+  }, 2000);
 }
 function typSetupHtml(st){
   const chip = (act, arg, on, txt) => `<button class="btn ${on ? '' : 'ghost'} sm" data-act="${act}" data-arg="${arg}" aria-pressed="${on}">${txt}</button>`;
@@ -8335,7 +8345,7 @@ function typSetupHtml(st){
   </div>`;
 }
 function typTopHtml(st, oops){
-  const text = st.items[st.i], chars = [...text], want = typNextKey(st), ci = want.ci;
+  const text = st.items[st.i], chars = [...text], want = typNextKey(st) || { k:'', ci:[...text].length }, ci = want.ci;
   const done = st.keys.slice(0, st.pos).filter(x => x.ci === ci).length;
   const single = st.mode !== 'word' && st.mode !== 'sent';
   const spans = chars.map((c, i) => `<span class="${i < ci ? 'ok' : (i === ci ? 'now' : '')}">${c === ' ' ? (i === ci ? '␣' : '&nbsp;') : esc(c)}</span>`).join('');
@@ -8350,7 +8360,7 @@ function typTopHtml(st, oops){
 }
 function typLabel(st, x){ return st.lang === 'en' ? x[3] : (st.shift && x[2] ? x[2] : x[1]); }
 function typKbHtml(st){
-  const want = typNextKey(st), f = st.hint ? typFind(want.k) : null;
+  const want = typNextKey(st) || { k:'' }, f = st.hint ? typFind(want.k) : null;
   const key = x => `<button class="typ-k f${x[4]}${f && f.x === x ? ' next' : ''}${x[0] === 'KeyF' || x[0] === 'KeyJ' ? ' home' : ''}" data-tk="${x[0]}">${typLabel(st, x)}</button>`;
   const shift = st.lang === 'ko' ? `<button class="typ-k wide1${st.shift ? ' on' : ''}${f && f.shift && !st.shift ? ' next' : ''}" data-tk="Shift" aria-label="윗글쇠">⇧</button>` : '';
   return `<div class="typ-kb">
@@ -8372,6 +8382,7 @@ function typBody(){
       ${race ? `<div style="font-family:var(--display);font-size:20px">⏱ 1분에 ${st.cpm}타 ${faster}</div>` : ''}
       <p class="muted" style="margin:0">${st.pct >= 90 ? '손가락이 글쇠를 척척 찾았어요! 정말 멋져요 ✨' : '틀려도 끝까지 해낸 게 제일 멋져요. 하다 보면 점점 손에 익어요 💪'}</p>
       ${S.parentView ? '' : `<div>⭐ +${st.stars}</div>`}
+      <div style="font-family:var(--display);font-size:18px">${typNextMode(st.mode) ? `🚀 곧 다음 연습이 시작돼요: ${typNextMode(st.mode)[1]}` : '🏆 마지막 연습까지 해냈어요!'}</div>
       <div class="row" style="gap:8px"><button class="btn grow" data-act="typStart">🔁 한 번 더</button><button class="btn ghost grow" data-act="typSetup">⚙️ 연습 바꾸기</button></div>
     </div>`;
   }
@@ -8388,7 +8399,7 @@ function typPlayHtml(st){
 function typUpdate(oops){
   const st = S.view.typ, box = document.getElementById('typBox'); if (!st || !box || st.phase !== 'play') return;
   box.querySelector('#typTop').innerHTML = typTopHtml(st, oops);
-  const want = typNextKey(st), f = st.hint ? typFind(want.k) : null;
+  const want = typNextKey(st) || { k:'' }, f = st.hint ? typFind(want.k) : null;
   box.querySelectorAll('[data-tk]').forEach(el => {
     const code = el.getAttribute('data-tk');
     if (code === 'Shift'){ el.classList.toggle('on', st.shift); el.classList.toggle('next', !!(f && f.shift && !st.shift)); return; }
