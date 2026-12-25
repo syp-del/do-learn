@@ -272,6 +272,23 @@
   .oth-score{padding:4px 12px;border-radius:14px;border:2px solid transparent;}
   .oth-score.on{background:var(--mint-soft);border-color:var(--mint-deep);}
   @media (prefers-reduced-motion:reduce){ .oth-d.flip{animation:none;} }
+  .typ-text{font-family:var(--display);font-size:32px;text-align:center;line-height:1.5;margin:4px 0;word-break:keep-all;}
+  .typ-text.big1{font-size:64px;line-height:1.3;}
+  .typ-text span{display:inline-block;min-width:.35em;border-bottom:4px solid transparent;color:#A8989C;}
+  .typ-text span.ok{color:#3F8F66;} .typ-text span.now{color:#6B4A52;border-bottom-color:var(--berry);}
+  .typ-text.oops{animation:typ-oops .35s ease;}
+  @keyframes typ-oops{25%{transform:translateX(-7px);}75%{transform:translateX(7px);}}
+  .typ-made{font-family:var(--display);font-size:24px;text-align:center;color:#3F8F66;min-height:36px;}
+  .typ-kb{max-width:620px;margin:0 auto;display:flex;flex-direction:column;gap:6px;user-select:none;-webkit-user-select:none;}
+  .typ-row{display:flex;gap:4px;justify-content:center;}
+  .typ-k{flex:1;min-width:0;height:50px;padding:0;border-radius:10px;border:2px solid #E6D3D8;color:#6B4A52;font-family:var(--display);font-size:22px;touch-action:manipulation;-webkit-touch-callout:none;}
+  .typ-k.f0,.typ-k.f7{background:#FFE3EA;} .typ-k.f1,.typ-k.f6{background:#FFF0CC;}
+  .typ-k.f2,.typ-k.f5{background:#DDF3E4;} .typ-k.f3{background:#DCEBFA;} .typ-k.f4{background:#EAE3FA;}
+  .typ-k.home{text-decoration:underline;text-underline-offset:5px;}
+  .typ-k.wide1{flex:1.5;background:#fff;} .typ-k.wide1.on{background:#6B4A52;color:#fff;}
+  .typ-k.space{flex:0 0 55%;height:44px;background:#fff;font-size:16px;}
+  .typ-k.next{border-color:var(--berry);border-width:4px;background:#FFB3C4;transform:scale(1.08);}
+  @media (prefers-reduced-motion:reduce){ .typ-text.oops{animation:none;} .typ-k.next{transform:none;} }
   #starcanvas{width:100%;max-width:460px;aspect-ratio:3/4;border-radius:var(--r-md);background:#FFF3F6;
     display:block;margin:0 auto;touch-action:none;box-shadow:var(--shadow);}
   .matchcol{display:flex;flex-direction:column;gap:8px;}
@@ -3247,6 +3264,7 @@ function viewGames(){
       <button class="btn wide ghost" data-game="stars" style="justify-content:flex-start">⭐ 별똥별 받기</button>
       <button class="btn wide ghost" data-game="match" style="justify-content:flex-start">🫧 단어 짝 맞추기 <span class="muted" style="font-size:14px">별 2배!</span></button>
       <button class="btn wide ghost" data-game="sling" style="justify-content:flex-start">🎯 반짝 새총</button>
+      <button class="btn wide ghost" data-game="typing" style="justify-content:flex-start">⌨️ 타자 연습 <span class="newtag">NEW</span> <span class="muted" style="font-size:14px">한글 · English</span></button>
       <div class="muted" style="margin:6px 2px 0;font-size:14px">🧠 생각 놀이 — 생각하는 힘이 쑥쑥!</div>
       <button class="btn wide ghost" data-game="stack" style="justify-content:flex-start">🧱 쌓기나무 탐험대 <span class="newtag">NEW</span></button>
       <button class="btn wide ghost" data-game="pizza" style="justify-content:flex-start">🍕 피자 가게 <span class="newtag">NEW</span></button>
@@ -3260,6 +3278,7 @@ function viewGames(){
 function gameBody(g){
   if (g === 'stack' && S.view.stk) return stackBody();
   if (g === 'othello' && S.view.oth) return othBody();
+  if (g === 'typing' && S.view.typ) return typBody();
   if (g === 'pizza' && S.view.pz) return pizzaBody();
   if (g === 'pattern' && S.view.pt) return patternBody();
   if (g === 'memory'){
@@ -8190,6 +8209,231 @@ function othBody(){
       : `<div class="row" style="justify-content:center"><button class="btn ghost sm" data-act="othHint">${st.hint ? '💡 알려 주기 끄기' : '💡 알려 주기 켜기'}</button></div>`}
   </div>`;
 }
+
+/* ---------- ⌨️ 타자 연습 — 한글(두벌식) · English ----------
+   화면 자판을 누르거나 진짜 키보드로 친다. 틀린 글쇠는 넘어가지 않고 "괜찮아요" 하고 다시 찾게 한다.
+   저장하지 않고 열 때마다 새로 시작한다. 상태는 S.view.typ — 칠 때는 위쪽 글과 자판 표시만 바꾼다(typUpdate). */
+const TYP_CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const TYP_JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+const TYP_JONG = ['', 'ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+/* 두 번에 치는 모음·받침 */
+const TYP_TWO = { 'ㅘ':'ㅗㅏ','ㅙ':'ㅗㅐ','ㅚ':'ㅗㅣ','ㅝ':'ㅜㅓ','ㅞ':'ㅜㅔ','ㅟ':'ㅜㅣ','ㅢ':'ㅡㅣ',
+  'ㄳ':'ㄱㅅ','ㄵ':'ㄴㅈ','ㄶ':'ㄴㅎ','ㄺ':'ㄹㄱ','ㄻ':'ㄹㅁ','ㄼ':'ㄹㅂ','ㄽ':'ㄹㅅ','ㄾ':'ㄹㅌ','ㄿ':'ㄹㅍ','ㅀ':'ㄹㅎ','ㅄ':'ㅂㅅ' };
+/* 자판 3줄: [키 코드, 한글, 윗글쇠 한글, 영어, 손가락] — 손가락 0 새끼 · 1 약지 · 2 중지 · 3 왼 검지 · 4 오른 검지 · 5 중지 · 6 약지 · 7 새끼 */
+const TYP_ROWS = [
+  [['KeyQ','ㅂ','ㅃ','q',0],['KeyW','ㅈ','ㅉ','w',1],['KeyE','ㄷ','ㄸ','e',2],['KeyR','ㄱ','ㄲ','r',3],['KeyT','ㅅ','ㅆ','t',3],['KeyY','ㅛ','','y',4],['KeyU','ㅕ','','u',4],['KeyI','ㅑ','','i',5],['KeyO','ㅐ','ㅒ','o',6],['KeyP','ㅔ','ㅖ','p',7]],
+  [['KeyA','ㅁ','','a',0],['KeyS','ㄴ','','s',1],['KeyD','ㅇ','','d',2],['KeyF','ㄹ','','f',3],['KeyG','ㅎ','','g',3],['KeyH','ㅗ','','h',4],['KeyJ','ㅓ','','j',4],['KeyK','ㅏ','','k',5],['KeyL','ㅣ','','l',6]],
+  [['KeyZ','ㅋ','','z',0],['KeyX','ㅌ','','x',1],['KeyC','ㅊ','','c',2],['KeyV','ㅍ','','v',3],['KeyB','ㅠ','','b',3],['KeyN','ㅜ','','n',4],['KeyM','ㅡ','','m',4]]
+];
+const TYP_FINGER = ['왼손 새끼손가락','왼손 약손가락','왼손 가운뎃손가락','왼손 집게손가락','오른손 집게손가락','오른손 가운뎃손가락','오른손 약손가락','오른손 새끼손가락'];
+const TYP_MODES = [['home','🏠 가운데 줄'], ['top','⬆️ 윗줄'], ['bottom','⬇️ 아랫줄'], ['word','📝 낱말'], ['sent','💬 짧은 문장']];
+const TYP_WORDS = {
+  ko: ('나비 우유 사과 토끼 하늘 바다 학교 친구 가방 연필 구름 무지개 딸기 포도 수박 강아지 고양이 코끼리 기린 엄마 아빠 동생 책상 의자 공책 ' +
+    '놀이터 그네 시소 자전거 비행기 선생님 도서관 여름 겨울 눈사람 꽃밭 별빛 달님 해님 웃음 마음 용기 햇살 바람 나무 숲속 노래 그림 소풍').split(' '),
+  en: ('apple happy friend school rabbit garden yellow purple water family sister pencil rainbow window flower monkey dragon planet summer winter ' +
+    'brave smile dream music ocean forest puppy kitten turtle library story cloud star moon bird fish tree book play jump').split(' ')
+};
+const TYP_SENTS = {
+  ko: ['나는 할 수 있어', '오늘도 즐거운 하루', '우리 함께 놀자', '무지개가 떴어요', '토끼가 깡충 뛰어요', '책을 읽으면 재미있어', '친구야 고마워',
+    '엄마 아빠 사랑해요', '구름이 둥실 떠가요', '천천히 해도 괜찮아', '나비가 꽃에 앉았어', '내일은 소풍 가는 날', '웃으면 기분이 좋아'],
+  en: ['i can do it', 'we are good friends', 'the sky is blue', 'i like to read books', 'a puppy can run fast', 'let us play together',
+    'my sister is kind', 'i see a big rainbow', 'the cat is on the bed', 'you did a great job', 'the sun is warm today']
+};
+/* ⌨️ 블루투스(진짜) 키보드 — 웹은 연결을 바로 알 수 없어서, 글쇠가 한 번 눌리면 있는 것으로 보고 화면 자판을 가린다.
+   이번에 연 동안만 기억한다(다음에 키보드 없이 열 수 있어서). '🖐 화면 자판 보기'를 누르면 다시 나온다. */
+const TYP = { hard:false };
+/* 글을 누르는 순서로 바꾼다: [{ k:글쇠, ci:몇 번째 글자 }] */
+function typKeys(text){
+  const out = [];
+  [...text].forEach((ch, ci) => {
+    const a = kjSplit(ch);
+    if (!a){ out.push({ k:ch, ci }); return; }
+    [TYP_CHO[a[0]], TYP_JUNG[a[1]], TYP_JONG[a[2]]].forEach(j => { if (j) [...(TYP_TWO[j] || j)].forEach(k => out.push({ k, ci })); });
+  });
+  return out;
+}
+/* 글자를 만드는 중 — 지금까지 n 번 눌렀을 때 보이는 모양 (ㄴ → 나 → 난) */
+function typPartial(ch, n){
+  const a = kjSplit(ch); if (!a || !n) return '';
+  if (n === 1) return TYP_CHO[a[0]];
+  const v = [...(TYP_TWO[TYP_JUNG[a[1]]] || TYP_JUNG[a[1]])];
+  const vi = n - 1 >= v.length ? a[1] : TYP_JUNG.indexOf(v[0]);
+  let ji = 0; const nj = n - 1 - v.length;
+  if (nj > 0){ const full = TYP_JONG[a[2]], parts = [...(TYP_TWO[full] || full)]; ji = nj >= parts.length ? a[2] : TYP_JONG.indexOf(parts[0]); }
+  return kjJoin(a[0], vi, ji);
+}
+function typFind(k){                                          // 글쇠 → { row, shift }
+  for (const r of TYP_ROWS) for (const x of r){
+    if (x[1] === k || x[3] === k) return { x, shift:false };
+    if (x[2] && x[2] === k) return { x, shift:true };
+  }
+  return null;
+}
+function typItems(lang, mode){
+  if (mode === 'word') return playShuffle(TYP_WORDS[lang].slice()).slice(0, 8);
+  if (mode === 'sent') return playShuffle(TYP_SENTS[lang].slice()).slice(0, 3);
+  const row = TYP_ROWS[mode === 'top' ? 0 : (mode === 'bottom' ? 2 : 1)].map(x => lang === 'ko' ? x[1] : x[3]);
+  const out = [];
+  while (out.length < 15){ const k = row[playRand(row.length)]; if (k !== out[out.length - 1]) out.push(k); }
+  return out;
+}
+function startTyping(){ S.view.game = 'typing'; S.view.typ = { phase:'setup', lang:'ko', mode:'home', hint:true, best:{} }; render(); }
+function typBegin(){
+  const o = S.view.typ;
+  S.view.typ = { phase:'play', lang:o.lang, mode:o.mode, hint:o.hint, best:o.best || {}, items:typItems(o.lang, o.mode), i:0, pos:0,
+    keys:null, shift:false, missed:false, total:0, first:0, t0:0, stars:0,
+    msg:'🏠 왼손 집게손가락은 ㄹ, 오른손 집게손가락은 ㅓ 에서 시작해요' };
+  if (o.lang === 'en') S.view.typ.msg = '🏠 왼손 집게손가락은 f, 오른손 집게손가락은 j 에서 시작해요';
+  S.view.typ.keys = typKeys(S.view.typ.items[0]);
+  render();
+}
+function typNextKey(st){ return st.keys[st.pos]; }
+function typPress(k){
+  const st = S.view.typ; if (!st || st.phase !== 'play') return;
+  const want = typNextKey(st); if (!want) return;
+  if (!st.t0) st.t0 = Date.now();
+  if (k !== want.k){
+    st.missed = true; st.shift = false;
+    st.msg = `괜찮아요! ${want.k === ' ' ? '긴 띄어쓰기' : '‘' + want.k + '’'} 글쇠를 찾아볼까요? 🙂`;
+    ttTone(220, 0, 0.12, 0.06); typUpdate(true); return;
+  }
+  st.total++; if (!st.missed) st.first++;
+  st.missed = false; st.shift = false; st.pos++;
+  ttTone(660 + (st.pos % 5) * 60, 0, 0.07, 0.07);
+  if (st.pos < st.keys.length){ st.msg = '좋아요! 👍'; typUpdate(); return; }
+  st.i++;
+  if (st.i < st.items.length){
+    st.pos = 0; st.keys = typKeys(st.items[st.i]);
+    st.msg = PLAY_OK_TYP[playRand(PLAY_OK_TYP.length)]; itPop(); typUpdate(); return;
+  }
+  typFinish(st);
+}
+const PLAY_OK_TYP = ['우와, 잘 쳤어요! 👏', '척척! 다음도 해봐요', '멋져요! 손가락이 쑥쑥 🌱', '최고예요! ✨'];
+function typFinish(st){
+  st.phase = 'done';
+  const key = st.lang + '|' + st.mode, sec = Math.max(1, (Date.now() - st.t0) / 1000);
+  st.cpm = Math.round(st.total * 60 / sec);
+  st.prev = st.best[key] || 0; st.best[key] = Math.max(st.prev, st.cpm);
+  st.pct = st.total ? Math.round(st.first * 100 / st.total) : 0;
+  st.stars = st.pct >= 90 ? 2 : 1;
+  ttChime(); confetti(); awardStars(st.stars); render();
+}
+function typSetupHtml(st){
+  const chip = (act, arg, on, txt) => `<button class="btn ${on ? '' : 'ghost'} sm" data-act="${act}" data-arg="${arg}" aria-pressed="${on}">${txt}</button>`;
+  return `<div class="card stack" style="gap:12px">
+    <h3 class="sub" style="margin:0">⌨️ 타자 연습</h3>
+    <p class="muted" style="margin:0">보이는 글자를 따라 쳐요. 화면 자판을 눌러도 되고, 진짜 키보드로 쳐도 돼요. 틀려도 괜찮아요, 천천히 또박또박 😊</p>
+    <div><div class="muted" style="margin-bottom:6px">어떤 글자?</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${chip('typLang', 'ko', st.lang === 'ko', '🇰🇷 한글')}${chip('typLang', 'en', st.lang === 'en', '🔤 English')}</div></div>
+    <div><div class="muted" style="margin-bottom:6px">어떤 연습?</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${TYP_MODES.map(m => chip('typMode', m[0], st.mode === m[0], m[1])).join('')}</div></div>
+    <div class="row" style="gap:8px">${chip('typHint', '', st.hint, st.hint ? '💡 누를 곳 알려 주기 켜짐' : '💡 누를 곳 알려 주기 꺼짐')}</div>
+    <div><div class="muted" style="margin-bottom:6px">어디로 칠까요?</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${chip('typDevice', 'screen', !TYP.hard, '🖐 화면 자판')}${chip('typDevice', 'hard', TYP.hard, '⌨️ 블루투스 키보드')}</div>
+      <p class="muted" style="margin:6px 0 0;font-size:13px">${TYP.hard ? '⌨️ 키보드로 쳐요! 화면 자판은 가려 둘게요.' : '블루투스 키보드가 있으면 아무 글쇠나 눌러 봐요. 화면 자판이 저절로 사라져요.'}</p></div>
+    <button class="btn wide" data-act="typStart">▶ 시작!</button>
+  </div>`;
+}
+function typTopHtml(st, oops){
+  const text = st.items[st.i], chars = [...text], want = typNextKey(st), ci = want.ci;
+  const done = st.keys.slice(0, st.pos).filter(x => x.ci === ci).length;
+  const single = st.mode !== 'word' && st.mode !== 'sent';
+  const spans = chars.map((c, i) => `<span class="${i < ci ? 'ok' : (i === ci ? 'now' : '')}">${c === ' ' ? (i === ci ? '␣' : '&nbsp;') : esc(c)}</span>`).join('');
+  const made = chars.slice(0, ci).join('') + (done ? typPartial(chars[ci], done) : '');
+  const f = typFind(want.k);
+  const how = !st.hint ? '' : (want.k === ' ' ? '👍 엄지로 긴 글쇠(띄어쓰기)' : (f ? `${TYP.hard ? `‘${esc(want.k)}’ · ` : ''}${f.shift ? '⇧ 를 누르고 ' : ''}${TYP_FINGER[f.x[4]]}` : ''));
+  return `<div class="row" style="margin-bottom:4px"><h3 class="sub grow" style="margin:0">⌨️ 타자 연습</h3><span class="muted">${st.i + 1} / ${st.items.length}</span></div>
+    <div class="typ-text${single ? ' big1' : ''}${oops ? ' oops' : ''}">${spans}</div>
+    ${single ? '' : `<div class="typ-made">✏️ ${esc(made) || '&nbsp;'}</div>`}
+    <p style="text-align:center;font-family:var(--display);font-size:18px;margin:6px 0 2px">${esc(st.msg)}</p>
+    <p class="muted" style="text-align:center;margin:0 0 6px;min-height:20px">${how}</p>`;
+}
+function typLabel(st, x){ return st.lang === 'en' ? x[3] : (st.shift && x[2] ? x[2] : x[1]); }
+function typKbHtml(st){
+  const want = typNextKey(st), f = st.hint ? typFind(want.k) : null;
+  const key = x => `<button class="typ-k f${x[4]}${f && f.x === x ? ' next' : ''}${x[0] === 'KeyF' || x[0] === 'KeyJ' ? ' home' : ''}" data-tk="${x[0]}">${typLabel(st, x)}</button>`;
+  const shift = st.lang === 'ko' ? `<button class="typ-k wide1${st.shift ? ' on' : ''}${f && f.shift && !st.shift ? ' next' : ''}" data-tk="Shift" aria-label="윗글쇠">⇧</button>` : '';
+  return `<div class="typ-kb">
+    <div class="typ-row">${TYP_ROWS[0].map(key).join('')}</div>
+    <div class="typ-row" style="padding:0 4%">${TYP_ROWS[1].map(key).join('')}</div>
+    <div class="typ-row" style="padding:0 ${st.lang === 'ko' ? '2%' : '12%'}">${shift}${TYP_ROWS[2].map(key).join('')}</div>
+    <div class="typ-row"><button class="typ-k space${st.hint && want.k === ' ' ? ' next' : ''}" data-tk="Space">띄어쓰기</button></div>
+  </div>`;
+}
+function typBody(){
+  const st = S.view.typ;
+  if (st.phase === 'setup') return typSetupHtml(st);
+  if (st.phase === 'done'){
+    const kid = curKid(), race = kid && kidStyle(kid).compete === 'high';
+    const faster = st.prev && st.cpm > st.prev ? `🏅 아까보다 ${st.cpm - st.prev}타 빨라졌어요!` : '';
+    return `<div class="card stack" style="gap:10px;text-align:center">
+      <h3 class="sub" style="margin:0">🎉 끝까지 다 쳤어요!</h3>
+      <div style="font-family:var(--display);font-size:22px">한 번에 딱 맞힌 글쇠 ${st.first}개 / ${st.total}개</div>
+      ${race ? `<div style="font-family:var(--display);font-size:20px">⏱ 1분에 ${st.cpm}타 ${faster}</div>` : ''}
+      <p class="muted" style="margin:0">${st.pct >= 90 ? '손가락이 글쇠를 척척 찾았어요! 정말 멋져요 ✨' : '틀려도 끝까지 해낸 게 제일 멋져요. 하다 보면 점점 손에 익어요 💪'}</p>
+      ${S.parentView ? '' : `<div>⭐ +${st.stars}</div>`}
+      <div class="row" style="gap:8px"><button class="btn grow" data-act="typStart">🔁 한 번 더</button><button class="btn ghost grow" data-act="typSetup">⚙️ 연습 바꾸기</button></div>
+    </div>`;
+  }
+  return `<div class="card" id="typBox">${typPlayHtml(st)}</div>`;
+}
+function typPlayHtml(st){
+  const kb = TYP.hard
+    ? `<div style="text-align:center;margin-top:8px"><div class="muted" style="margin-bottom:6px">⌨️ 키보드로 치고 있어요</div>
+        <button class="btn ghost sm" data-act="typDevice" data-arg="screen">🖐 화면 자판 보기</button></div>`
+    : typKbHtml(st);
+  return `<div id="typTop">${typTopHtml(st)}</div>${kb}`;
+}
+/* 치는 동안에는 자판 단추를 새로 만들지 않는다 — 빨리 눌러도 씹히지 않게 */
+function typUpdate(oops){
+  const st = S.view.typ, box = document.getElementById('typBox'); if (!st || !box || st.phase !== 'play') return;
+  box.querySelector('#typTop').innerHTML = typTopHtml(st, oops);
+  const want = typNextKey(st), f = st.hint ? typFind(want.k) : null;
+  box.querySelectorAll('[data-tk]').forEach(el => {
+    const code = el.getAttribute('data-tk');
+    if (code === 'Shift'){ el.classList.toggle('on', st.shift); el.classList.toggle('next', !!(f && f.shift && !st.shift)); return; }
+    if (code === 'Space'){ el.classList.toggle('next', st.hint && want.k === ' '); return; }
+    for (const r of TYP_ROWS) for (const x of r) if (x[0] === code){ el.textContent = typLabel(st, x); el.classList.toggle('next', !!(f && f.x === x)); }
+  });
+}
+function typTouch(code, shiftKey){                              // 글쇠 하나 (화면·진짜 키보드 공통)
+  const st = S.view.typ; if (!st || st.phase !== 'play') return false;
+  if (code === 'Space'){ typPress(' '); return true; }
+  for (const r of TYP_ROWS) for (const x of r) if (x[0] === code){
+    typPress(st.lang === 'en' ? x[3] : (shiftKey && x[2] ? x[2] : x[1])); return true;
+  }
+  return false;
+}
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target && e.target.closest ? e.target.closest('[data-tk]') : null;
+  const st = S.view.typ; if (!el || !st || st.phase !== 'play' || e.button > 0) return;
+  e.preventDefault();
+  const code = el.getAttribute('data-tk');
+  if (code === 'Shift'){ st.shift = !st.shift; typUpdate(); return; }
+  typTouch(code, st.shift);
+});
+/* 진짜 키보드 — 글쇠 자리(e.code)로 읽어서 한글/영어 입력 상태와 상관없이 된다 */
+document.addEventListener('keydown', (e) => {
+  if (S.view.game !== 'typing' || S.tab !== 'games' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  const st = S.view.typ; if (!st || document.querySelector('#modalRoot .sheet')) return;
+  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (!TYP.hard){                                           // 진짜 키보드가 눌렸다 — 화면 자판을 가린다
+    TYP.hard = true;
+    const box = document.getElementById('typBox');
+    if (st.phase === 'play' && box) box.innerHTML = typPlayHtml(st); else render();
+  }
+  if (st.phase !== 'play' || !document.getElementById('typBox')) return;
+  let code = e.code;
+  if (!code && e.key){ const f = typFind(e.key === ' ' ? '' : e.key.toLowerCase()); code = e.key === ' ' ? 'Space' : (f ? f.x[0] : ''); }
+  if (typTouch(code, e.shiftKey)) e.preventDefault();
+});
+ACTS.typLang = (arg) => { const o = S.view.typ; if (o && o.phase === 'setup'){ o.lang = arg === 'en' ? 'en' : 'ko'; render(); } };
+ACTS.typMode = (arg) => { const o = S.view.typ; if (o && o.phase === 'setup' && TYP_MODES.some(m => m[0] === arg)){ o.mode = arg; render(); } };
+ACTS.typDevice = (arg) => { TYP.hard = arg === 'hard'; const st = S.view.typ, box = document.getElementById('typBox');
+  if (st && st.phase === 'play' && box) box.innerHTML = typPlayHtml(st); else render(); };
+ACTS.typHint = () => { const o = S.view.typ; if (o){ o.hint = !o.hint; render(); } };
+ACTS.typStart = () => { if (S.view.typ) typBegin(); };
+ACTS.typSetup = () => { const o = S.view.typ; if (o){ S.view.typ = { phase:'setup', lang:o.lang, mode:o.mode, hint:o.hint, best:o.best || {} }; render(); } };
 
 /* ---------- ✏️ 한붓그리기 — 손가락을 떼지 않고 모든 칸을 한 번씩 ----------
    정답 길을 먼저 만들고(무작위 + 막다른 곳을 피하는 규칙), 길이 지나지 않은 칸은 돌로 막는다. 그래서 언제나 풀 수 있다.
@@ -13206,6 +13450,7 @@ document.addEventListener('click', async (e) => {
   if (d.game === 'pizza'){ startPizza(); return; }
   if (d.game === 'pattern'){ startPattern(); return; }
   if (d.game === 'othello'){ startOthello(); return; }
+  if (d.game === 'typing'){ startTyping(); return; }
   if (d.game === 'oneline'){ S.view.game = 'oneline'; openOneline(); return; }
   if (d.game === 'itto'){ S.view.game = 'itto'; ittoOpen(); return; }
   if (d.game === 'bear'){ S.view.game = 'bear'; bearOpen(); return; }
